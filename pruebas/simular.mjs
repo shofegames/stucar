@@ -92,7 +92,7 @@ if (toca('piezas')) for (const [c, b] of Object.entries(BLOQUES)) {
   console.log('Derrape');
   const normal = probar(false, 1), cerrado = probar(true, 1), medio = probar(true, 0), abierto = probar(true, -1);
   ver('giro normal', normal); ver('cerrando', cerrado); ver('neutro', medio); ver('contravolante', abierto);
-  if (cerrado.desliz < 0.5) fallar('el derrape casi no se cruza');
+  if (cerrado.desliz < 0.3) fallar('el derrape casi no se cruza');
   if (!(cerrado.radio < normal.radio && medio.radio > cerrado.radio && abierto.radio > medio.radio)) fallar('el volante no controla el derrape');
   if (cerrado.v1 < cerrado.v0 * 0.88) fallar('el derrape frena demasiado');
   if (!cerrado.premio || cerrado.vSalida <= cerrado.v0) fallar('el derrape no da turbo');

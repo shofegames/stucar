@@ -182,7 +182,7 @@ export class Carrera {
       a.carga = 0;
     } else if (!e.derrape) {
       if (a.carga >= CARGA_1) {
-        a.turbo = Math.max(a.turbo, a.carga >= CARGA_2 ? 1 : 0.5);
+        a.turbo = Math.max(a.turbo, a.carga >= CARGA_2 ? 0.6 : 0.3);
         a.premio = a.carga >= CARGA_2 ? 2 : 1;
       }
       a.drift = 0;
@@ -198,7 +198,7 @@ export class Carrera {
     const dt = PASO, adentro = a.volante * a.drift;
     let vel = Math.hypot(a.vx, a.vz), rumbo = Math.atan2(a.vx, a.vz);
     rumbo += a.drift * (1.15 + adentro * 0.95) * (a.hielo ? 0.75 : 1) * dt;
-    const angulo = a.drift * (0.8 + adentro * 0.26);
+    const angulo = a.drift * (0.52 + adentro * 0.2);
     a.yaw += difAngulo(rumbo + angulo, a.yaw) * Math.min(1, dt * 7);
     const max = (a.turbo > 0 ? this.velMax * 1.36 : this.velMax * 0.94) * a.habilidad;
     if (e.freno > 0) vel -= 30 * dt;

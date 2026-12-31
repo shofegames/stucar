@@ -68,7 +68,7 @@ function moverCoche(g, a, alfa, dt) {
   const sigue = Math.min(1, dt * 12);
   const cab = a.enPiso ? -Math.atan(a.pend) : THREE.MathUtils.clamp(-a.vy * 0.025, -0.35, 0.35);
   u.cabeceo += (cab - u.cabeceo) * sigue;
-  const rol = a.derrape ? a.drift * -0.13 : a.enPiso ? a.volante * vel * -0.0035 : a.volante * -0.12;
+  const rol = a.derrape ? a.drift * -0.08 : a.enPiso ? a.volante * vel * -0.0035 : a.volante * -0.12;
   u.rolido += (rol + (a.aturdido > 0 ? Math.sin(a.aturdido * 40) * 0.12 : 0) - u.rolido) * sigue;
   // Resorte: se estira al saltar y se aplasta al caer. Los golpes fuertes lo hacen dar una vuelta.
   if (a.brinco) { u.vAlto = 5; a.brinco = false; }
@@ -82,7 +82,7 @@ function moverCoche(g, a, alfa, dt) {
   if (a.eliminado !== null) u.cabeceo += dt * 5;
   g.rotation.set(u.cabeceo, yaw, u.rolido + u.vuelta);
   u.giro += (vel / 0.37) * dt;
-  u.ruedas.forEach((r, i) => r.rotation.set(u.giro, i < 2 ? (a.derrape ? -a.drift * 0.5 : a.volante * 0.45) : 0, 0));
+  u.ruedas.forEach((r, i) => r.rotation.set(u.giro, i < 2 ? (a.derrape ? -a.drift * 0.3 : a.volante * 0.45) : 0, 0));
   g.visible = a.fantasmal <= 0 || Math.floor(a.fantasmal * 10) % 2 === 0;
 }
 
@@ -688,7 +688,7 @@ function moverCamara(dt) {
   const p = a.coche.position, vel = Math.hypot(a.vx, a.vz);
   // Mira hacia donde se mueve el auto, no solo hacia donde apunta: ayuda al derrapar.
   let yaw = a.coche.rotation.y;
-  if (a.derrape) yaw -= a.drift * 0.42;
+  if (a.derrape) yaw -= a.drift * 0.22;
   if (juego.camYaw === null) { juego.camYaw = yaw; juego.camY = p.y; }
   let d = (yaw - juego.camYaw) % (Math.PI * 2);
   if (d > Math.PI) d -= Math.PI * 2;
