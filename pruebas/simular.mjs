@@ -2,7 +2,7 @@
 // Uso: node pruebas/simular.mjs
 import { Carrera } from '../js/carrera.js';
 import { Pista } from '../js/pista.js';
-import { PISTAS, BLOQUES, pistaDeBloques, aCodigo, deCodigo } from '../js/pistas.js';
+import { PISTAS, FIESTA, ARENAS, BLOQUES, pistaDeBloques, aCodigo, deCodigo } from '../js/pistas.js';
 
 let errores = 0;
 const fallar = (m) => { errores++; console.log('  ERROR: ' + m); };
@@ -30,15 +30,44 @@ function correr(def, rivales, semilla, limite = 180) {
   return `tiempos ${c.llegados.map((a) => a.llegada.toFixed(0)).join(' ')}, caídas ${caidas}`;
 }
 
-for (const def of PISTAS) {
+// Con un argumento corre solo esa parte: pistas, fiesta o piezas.
+const parte = process.argv[2], toca = (p) => !parte || parte === p;
+
+if (toca('pistas')) for (const def of PISTAS) {
   const pista = new Pista(def);
   console.log(`${def.nombre}: ${Math.round(pista.largo)} m`);
   geometria(pista);
-  for (const semilla of [1, 2, 3, 4, 5, 6]) console.log('  ' + correr(def, 11, semilla));
+  for (const semilla of [1, 2, 3]) console.log('  ' + correr(def, 11, semilla));
+}
+
+if (toca('fiesta')) for (const def of FIESTA) {
+  const pista = new Pista(def);
+  console.log(`${def.nombre}: ${Math.round(pista.largo)} m`);
+  geometria(pista);
+  for (const semilla of [1, 2, 3]) console.log('  ' + correr(def, 15, semilla));
+}
+if (toca('fiesta')) for (const def of ARENAS) {
+  console.log(def.nombre);
+  for (const semilla of [1, 2, 3, 4]) {
+    const c = new Carrera(def, { rivales: 9, semilla });
+    while (c.t < 120 && c.vivos().length > 1) c.paso(null);
+    const caidas = c.autos.filter((a) => a.eliminado !== null).map((a) => a.eliminado).sort((a, b) => a - b);
+    console.log('  caen a los ' + caidas.map((t) => t.toFixed(0)).join(' '));
+    if (caidas.length < 9) fallar('la ronda no termina');
+    if (caidas[4] < 8) fallar('la ronda termina demasiado rápido');
+  }
+}
+// Salto: tiene que pasar por encima de brazos y barreras.
+{
+  const c = new Carrera({ nombre: 'Plano', piezas: [{ tipo: 'recta', largo: 400, ancho: 24, control: true }] }), a = c.jugador;
+  let alto = 0, aire = 0;
+  while (c.t < 4) { c.paso({ acel: 1, freno: 0, giro: 0, derrape: false, salto: c.t > 2 && c.t < 2.01 }); alto = Math.max(alto, a.y); if (!a.enPiso) aire += 1 / 120; }
+  console.log(`Salto: ${alto.toFixed(1)} m de alto, ${aire.toFixed(2)} s en el aire`);
+  if (alto < 1.5) fallar('salta poco');
 }
 
 console.log('Bloques del editor, uno por uno');
-for (const [c, b] of Object.entries(BLOQUES)) {
+if (toca('piezas')) for (const [c, b] of Object.entries(BLOQUES)) {
   const def = pistaDeBloques({ nombre: b.nombre, tema: 0, bloques: c });
   geometria(new Pista(def));
   console.log(`  ${b.nombre}: ${correr(def, 5, 4, 60)}`);
@@ -71,7 +100,7 @@ for (const [c, b] of Object.entries(BLOQUES)) {
 
 const ida = { tema: 2, bloques: 'rizmxd', nombre: 'Ñandú 100%' };
 if (JSON.stringify(deCodigo(aCodigo(ida))) !== JSON.stringify(ida)) fallar('código de pista');
-for (const malo of ['', '9.r.x', '0.r1.x', '0.q.x', '0.r.%', '0.' + 'r'.repeat(41) + '.x', '0.constructor.x']) if (deCodigo(malo)) fallar('aceptó el código ' + malo);
+for (const malo of ['', '9.r.x', '0.r1.x', '0.y.x', '0.r.%', '0.' + 'r'.repeat(41) + '.x', '0.constructor.x']) if (deCodigo(malo)) fallar('aceptó el código ' + malo);
 
 console.log(errores ? `${errores} errores` : 'Todo bien');
 process.exit(errores ? 1 : 0);

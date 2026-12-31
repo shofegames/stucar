@@ -1,6 +1,6 @@
 // Convierte una pista y sus obstáculos en objetos 3D.
 import * as THREE from 'three';
-import { azar, aspaAngulo, mazoAngulo, empujadorD, EMPUJADOR, MAZO_LARGO, MAZO_ALTO, MAZO_RADIO, LOSA, LOSA_AGUANTA, LOSA_VUELVE, vientoSopla } from './pista.js';
+import { azar, aspaAngulo, mazoAngulo, empujadorD, EMPUJADOR, MAZO_LARGO, MAZO_ALTO, MAZO_RADIO, LOSA, LOSA_AGUANTA, LOSA_VUELVE, vientoSopla, bolaS, barreraS } from './pista.js';
 
 const AGUA_Y = -34;
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.75, ...o });
@@ -27,7 +27,7 @@ function geometriaPista(pista, col) {
   };
   let banda = 0;
   for (const p of pista.piezas) {
-    if (p.tipo === 'hueco' || p.tipo === 'losas') continue;
+    if (p.tipo === 'hueco' || p.tipo === 'losas' || p.tipo === 'disco') continue;
     const n = Math.max(1, Math.round(p.largo / (p.tipo === 'recta' && !p.sube ? 4 : 2)));
     const w = p.ancho / 2;
     const en = (s, d, dy) => { const q = pista.enPieza(p, s, d); return [q.x, q.y + dy, q.z]; };
@@ -83,19 +83,20 @@ export function crearMundo(carrera, { simple = false } = {}) {
   const mBorde = mat(col.borde), mBlanco = mat(0xffffff), mColumna = mat(col.isla).clone();
   mColumna.color.multiplyScalar(0.7);
   for (const p of pista.piezas) {
-    if (p.tipo === 'hueco' || p.tipo === 'salto' || p.tipo === 'losas') continue;
+    if (p.tipo === 'hueco' || p.tipo === 'salto' || p.tipo === 'losas' || p.capa !== undefined) continue;
     const c = pista.enPieza(p, p.largo / 2, 0);
     const alto = c.y - 1.2 - AGUA_Y;
     g.add(malla(new THREE.CylinderGeometry(1.3, 2.2, alto, 6), mColumna, c.x, AGUA_Y + alto / 2, c.z));
     if (p.control && p.i > 0) g.add(arco(pista.enPieza(p, 1, 0), p.ancho, mBlanco, mBorde, 5));
   }
-  const fin = pista.punto(pista.meta);
+  for (const p of pista.piezas) if (p.tipo === 'disco') g.add(crearDisco(pista, p, col));
+  const fin = pista.punto(pista.meta), anchoFin = pista.piezas.at(-1).ancho;
   const mCuadros = new THREE.MeshStandardMaterial({ map: cuadros(), roughness: 0.8 });
-  g.add(arco(fin, 12, mBlanco, mCuadros, 6.5, 1.8));
-  const linea = malla(new THREE.PlaneGeometry(12, 3), mCuadros, fin.x, fin.y + 0.03, fin.z);
+  if (!carrera.arena) g.add(arco(fin, anchoFin, mBlanco, mCuadros, 6.5, 1.8));
+  const linea = malla(new THREE.PlaneGeometry(anchoFin, 3), mCuadros, fin.x, fin.y + 0.03, fin.z);
   linea.rotation.set(-Math.PI / 2, fin.yaw, 0, 'YXZ');
   linea.receiveShadow = true;
-  g.add(linea);
+  if (!carrera.arena) g.add(linea);
 
   // Escenario: agua, islas y nubes, lejos del camino.
   const muestras = [];
@@ -137,27 +138,59 @@ export function crearMundo(carrera, { simple = false } = {}) {
   g.add(nubes);
 
   const animados = obstaculos.map((o) => crearObstaculo(o, g, mBlanco, mBorde));
-  for (const [i, estado] of carrera.losas) animados.push(crearLosas(pista, pista.piezas[i], estado, g, mBlanco, mBorde));
+  for (const [i, estado] of carrera.losas) animados.push(crearLosas(pista, pista.piezas[i], estado, g, col, carrera.vuelve));
   return { grupo: g, animar: (t, dt) => { for (const f of animados) f(t, dt); } };
 }
 
-function crearLosas(pista, p, estado, grupo, mA, mB) {
-  const cols = Math.round(p.ancho / LOSA), filas = Math.round(p.largo / LOSA), losas = [];
-  for (let f = 0; f < filas; f++) for (let c = 0; c < cols; c++) {
-    const q = pista.enPieza(p, (f + 0.5) * LOSA, -p.ancho / 2 + (c + 0.5) * LOSA);
-    const m = cubo(LOSA - 0.12, 0.8, LOSA - 0.12, (f + c) % 2 ? mA : mB, q.x, q.y - 0.4, q.z);
-    m.rotation.y = q.yaw;
-    m.castShadow = m.receiveShadow = true;
-    grupo.add(m);
-    losas.push([m, q.y - 0.4]);
-  }
-  return (t) => losas.forEach(([m, y], k) => {
-    const u = estado[k] === undefined ? Infinity : t - estado[k];
-    const cae = u - LOSA_AGUANTA;
-    m.visible = u < LOSA_AGUANTA + 1.5 || u >= LOSA_VUELVE;
-    m.position.y = u >= LOSA_VUELVE ? y : cae > 0 ? y - 15 * cae * cae : y - 0.12 + Math.sin(u * 60) * 0.06;
-    m.scale.setScalar(u >= LOSA_VUELVE ? Math.min(1, 0.2 + (u - LOSA_VUELVE) * 4) : 1);
+function crearDisco(pista, p, col) {
+  const g = new THREE.Group(), c = pista.enPieza(p, p.largo / 2, 0), r = p.largo / 2;
+  const colores = [col.borde, col.piso, col.piso2, col.piso, col.piso2, col.piso];
+  colores.forEach((color, i) => {
+    const radio = r * (1 - i * 0.165) - (i ? 0.3 : 0), alto = 1.4 + i * 0.004;
+    const m = malla(new THREE.CylinderGeometry(radio, i ? radio : radio * 0.93, alto, 48), mat(color), c.x, c.y - 0.7 + i * 0.002, c.z);
+    m.receiveShadow = true;
+    g.add(m);
   });
+  g.add(malla(new THREE.CylinderGeometry(3, 5, 32, 8), mat(col.isla), c.x, c.y - 17.4, c.z));
+  return g;
+}
+
+// Una sola malla con muchas copias: una arena tiene cientos de losas.
+function crearLosas(pista, p, estado, grupo, col, vuelve) {
+  const cols = Math.round(p.ancho / LOSA), filas = Math.round(p.largo / LOSA), n = cols * filas;
+  const geo = new THREE.BoxGeometry(LOSA - 0.14, 0.8, LOSA - 0.14);
+  const m = new THREE.InstancedMesh(geo, mat(0xffffff), n), lugares = [], obj = new THREE.Object3D(), c = new THREE.Color();
+  const pares = [[col.borde, 0xffffff], [0xffd23f, 0xffffff], [0x2fc4ff, 0xffffff]][(p.capa ?? 0) % 3];
+  for (let f = 0; f < filas; f++) for (let k = 0; k < cols; k++) {
+    lugares.push(pista.enPieza(p, (f + 0.5) * LOSA, -p.ancho / 2 + (k + 0.5) * LOSA));
+    m.setColorAt(f * cols + k, c.set(pares[(f + k) % 2]));
+  }
+  const poner = (i, dy, esc) => {
+    const q = lugares[i];
+    obj.position.set(q.x, q.y - 0.4 + dy, q.z);
+    obj.rotation.y = q.yaw;
+    obj.scale.setScalar(esc);
+    obj.updateMatrix();
+    m.setMatrixAt(i, obj.matrix);
+  };
+  for (let i = 0; i < n; i++) poner(i, 0, 1);
+  m.castShadow = m.receiveShadow = true;
+  m.frustumCulled = false;
+  grupo.add(m);
+  return (t) => {
+    let cambio = false;
+    estado.forEach((t0, i) => {
+      const u = t - t0;
+      if (u > vuelve + 1 || (vuelve === Infinity && u > LOSA_AGUANTA + 2)) return;
+      const cae = u - LOSA_AGUANTA;
+      if (u >= vuelve) poner(i, 0, Math.min(1, 0.2 + (u - vuelve) * 4));
+      else if (cae > 1.5) poner(i, 0, 0);
+      else if (cae > 0) poner(i, -15 * cae * cae, 1);
+      else poner(i, -0.12 + Math.sin(u * 60) * 0.06, 1);
+      cambio = true;
+    });
+    if (cambio) m.instanceMatrix.needsUpdate = true;
+  };
 }
 
 function arco(q, ancho, mPoste, mViga, alto, grosor = 0.9) {
@@ -183,7 +216,7 @@ function crearObstaculo(o, grupo, mBlanco, mBorde) {
     const giro = new THREE.Group();
     for (let k = 0; k < o.brazos; k++) {
       const brazo = new THREE.Group();
-      const tramos = 4;
+      const tramos = Math.max(4, Math.round(o.largo / 1.6));
       for (let i = 0; i < tramos; i++) {
         const t = malla(new THREE.CylinderGeometry(0.45, 0.45, o.largo / tramos, 8), i % 2 ? mBlanco : mPeligro, 0, 0.75, (o.largo / tramos) * (i + 0.5));
         t.rotation.x = Math.PI / 2;
@@ -198,8 +231,10 @@ function crearObstaculo(o, grupo, mBlanco, mBorde) {
   }
   if (o.tipo === 'mazo') {
     const w = o.ancho / 2 + 1.4;
-    for (const l of [-1, 1]) base.add(cubo(0.8, MAZO_ALTO + 2, 0.8, mMetal, l * w, MAZO_ALTO / 2 - 1, 0));
-    base.add(cubo(w * 2 + 0.8, 0.8, 0.8, mMetal, 0, MAZO_ALTO, 0));
+    if (o.marco || !o.d) {
+      for (const l of [-1, 1]) base.add(cubo(0.8, MAZO_ALTO + 2, 0.8, mMetal, l * w - o.d, MAZO_ALTO / 2 - 1, 0));
+      base.add(cubo(w * 2 + 0.8, 0.8, 0.8, mMetal, -o.d, MAZO_ALTO, 0));
+    }
     const brazo = new THREE.Group();
     brazo.position.y = MAZO_ALTO;
     const cabeza = malla(new THREE.CylinderGeometry(MAZO_RADIO, MAZO_RADIO, 3.2, 10), mPeligro, 0, -MAZO_LARGO, 0);
@@ -213,6 +248,38 @@ function crearObstaculo(o, grupo, mBlanco, mBorde) {
     base.add(brazo);
     sombras(base);
     return (t) => { brazo.rotation.z = mazoAngulo(o, t); };
+  }
+  if (o.tipo === 'bola') {
+    const b = new THREE.Group();
+    b.add(malla(new THREE.IcosahedronGeometry(o.radio, 2), mPeligro));
+    for (const x of [-0.45, 0.45]) {
+      const aro = malla(new THREE.TorusGeometry(o.radio * 0.9, 0.22, 6, 20), mBlanco, x * o.radio, 0, 0);
+      aro.rotation.y = Math.PI / 2;
+      b.add(aro);
+    }
+    base.add(b);
+    sombras(base);
+    const { p } = o, s0 = o.s, y0 = o.y;
+    return (t) => {
+      const u = bolaS(o, t), k = Math.min(1, Math.max(0, (s0 + u) / p.largo));
+      const y = p.y + p.sube * k * k * (3 - 2 * k) - y0;
+      // Aparece y desaparece achicándose en las puntas del recorrido.
+      b.scale.setScalar(Math.min(1, -u / 3, (o.recorrido + u) / 3));
+      b.position.set(0, y + o.radio * b.scale.x, u);
+      b.rotation.x = u / o.radio;
+    };
+  }
+  if (o.tipo === 'barrera') {
+    const b = new THREE.Group(), n = Math.round(o.ancho / 1.5), w = o.ancho / n;
+    for (let i = 0; i < n; i++) {
+      const c = malla(new THREE.CylinderGeometry(0.4, 0.4, w, 10), i % 2 ? mBlanco : mAmarillo, -o.ancho / 2 + (i + 0.5) * w, 0.62, 0);
+      c.rotation.z = Math.PI / 2;
+      b.add(c);
+    }
+    for (const l of [-1, 1]) b.add(malla(new THREE.SphereGeometry(0.6, 10, 8), mPeligro, l * o.ancho / 2, 0.62, 0));
+    base.add(b);
+    sombras(base);
+    return (t) => { b.position.z = barreraS(o, t); };
   }
   if (o.tipo === 'empujador') {
     const b = new THREE.Group();

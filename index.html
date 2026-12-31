@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Stucar</title>
-<meta name="description" content="Carreras con obstáculos en pistas flotantes.">
+<meta name="description" content="16 autos, pistas llenas de obstáculos y una sola corona.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 20l4-8h14l8 6v5H3z' fill='%23ff4438'/><circle cx='9' cy='23' r='4'/><circle cx='23' cy='23' r='4'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,28 +28,33 @@
 </div>
 <div id="aviso" role="status"></div>
 
+<div id="intro" hidden><span id="introRonda"></span><h2 id="introNombre"></h2><p id="introMeta"></p><p id="introConsejo"></p></div>
+
 <div id="tactil" hidden>
   <div><button data-toque="izq" aria-label="Izquierda">◀</button><button data-toque="der" aria-label="Derecha">▶</button></div>
-  <div><button data-toque="freno">Freno</button><button data-toque="derrape">Drift</button></div>
+  <div><button data-toque="freno">Freno</button><button data-toque="derrape">Salto<br>Drift</button></div>
 </div>
 
 <main id="menu" class="pantalla" hidden>
   <h1>Stucar</h1>
-  <button id="torneo" class="grande">Jugar torneo</button>
-  <p>12 autos, 3 rondas. Los últimos quedan afuera.</p>
-  <p class="teclas"><kbd>WASD</kbd> o <kbd>flechas</kbd> manejar · <kbd>Espacio</kbd> + doblar: drift, soltalo para el turbo · <kbd>R</kbd> reaparecer · <kbd>T</kbd> reiniciar contrarreloj</p>
+  <button id="torneo" class="grande">¡A jugar!</button>
+  <p>16 autos y 3 rondas. Pasan 10, después 5, y gana uno solo. <span id="coronas"></span></p>
+  <h2>Tu auto</h2>
+  <div id="colores"></div>
+  <div id="gorros" class="opciones"></div>
+  <p class="teclas"><kbd>WASD</kbd> o <kbd>flechas</kbd> manejar · <kbd>Espacio</kbd> saltar · <kbd>Espacio</kbd> + doblar: drift · <kbd>R</kbd> reaparecer · <kbd>T</kbd> reiniciar contrarreloj</p>
   <div id="compartida" hidden>
     <p>Te compartieron una pista</p>
     <h2 id="compartidaNombre"></h2>
     <div class="botones"><button id="compartidaJugar" class="chico fuerte">Jugar</button><button id="compartidaEditar" class="chico">Editar una copia</button></div>
   </div>
+  <h2>Supervivencia</h2>
+  <div id="listaArenas"></div>
   <h2>Contrarreloj</h2>
   <div id="listaPistas"></div>
   <h2>Tus pistas</h2>
   <div id="listaPropias"></div>
   <button id="nueva" class="chico fuerte">Crear una pista</button>
-  <h2>Tu auto</h2>
-  <div id="colores"></div>
   <button id="sonido" class="chico"></button>
 </main>
 

@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Carrera, PASO, CARGA_1, CARGA_2 } from './carrera.js';
-import { PISTAS, BLOQUES, MAX_BLOQUES, pistaDeBloques, aCodigo, deCodigo } from './pistas.js';
+import { PISTAS, FIESTA, ARENAS, BLOQUES, MAX_BLOQUES, pistaDeBloques, aCodigo, deCodigo } from './pistas.js';
 import { Pista } from './pista.js';
 import { crearMundo, liberar } from './mundo.js';
 import { iniciarSonido, alternarSonido, sonarMotor, sonarGolpe, sonarControl, sonarFinal, sonarDerrape, nota, mudo } from './sonido.js';
 
 const $ = (id) => document.getElementById(id);
-const NOMBRES = ['Tuerca', 'Chispa', 'Nafta', 'Bujía', 'Pistón', 'Turbina', 'Rulemán', 'Embrague', 'Volantazo', 'Caño', 'Patín'];
+const NOMBRES = ['Tuerca', 'Chispa', 'Nafta', 'Bujía', 'Pistón', 'Turbina', 'Rulemán', 'Embrague', 'Volantazo', 'Caño', 'Patín', 'Bocina', 'Tornillo', 'Radiador', 'Guiño'];
+const GORROS = ['', 'Corona', 'Cono', 'Fiesta', 'Cuernos', 'Helice', 'Pato'];
 const COLORES = [0xff4438, 0x2f7bff, 0xffc21a, 0x25c26e, 0xb04dff, 0xff7ac0];
-const COLORES_RIVAL = [0x2f7bff, 0xffc21a, 0x25c26e, 0xb04dff, 0xff7ac0, 0xff8a1f, 0x19c8d8, 0xf2f2f2, 0x7a5af5, 0xa3d92b, 0x3b4252];
-const CUPOS = [8, 4, 1]; // cuántos pasan en cada ronda del torneo
+const COLORES_RIVAL = [0x2f7bff, 0xffc21a, 0x25c26e, 0xb04dff, 0xff7ac0, 0xff8a1f, 0x19c8d8, 0xf2f2f2, 0x7a5af5, 0xa3d92b, 0x4d5a75, 0xff4438, 0x00a88f, 0xffa3c4, 0x9c6b4a];
+const CUPOS = [10, 5, 1]; // cuántos pasan en cada ronda del torneo
 const leer = (k, def) => { try { return JSON.parse(localStorage.getItem('stucar.' + k)) ?? def; } catch { return def; } };
 const guardar = (k, v) => { try { localStorage.setItem('stucar.' + k, JSON.stringify(v)); } catch { /* sin espacio */ } };
 const formato = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
@@ -37,9 +38,10 @@ addEventListener('resize', ajustar);
 ajustar();
 
 // ---------- Autos ----------
-let modelo;
-function crearCoche(color, fantasma = false) {
+let modelo, gorros;
+function crearCoche({ color, gorro }, fantasma = false) {
   const g = modelo.clone(true);
+  if (gorro) g.add(gorros.getObjectByName(gorro).clone(true));
   g.traverse((m) => {
     if (!m.isMesh) return;
     m.userData.compartida = true;
@@ -53,7 +55,7 @@ function crearCoche(color, fantasma = false) {
   const ruedas = ['Rueda_DI', 'Rueda_DD', 'Rueda_AI', 'Rueda_AD'].map((n) => g.getObjectByName(n));
   for (const r of ruedas) r.rotation.order = 'YXZ';
   g.rotation.order = 'YXZ';
-  g.userData = { ruedas, giro: 0, cabeceo: 0, rolido: 0 };
+  g.userData = { ruedas, giro: 0, cabeceo: 0, rolido: 0, alto: 1, vAlto: 0, vuelta: 0 };
   return g;
 }
 
@@ -68,14 +70,24 @@ function moverCoche(g, a, alfa, dt) {
   u.cabeceo += (cab - u.cabeceo) * sigue;
   const rol = a.derrape ? a.drift * -0.13 : a.enPiso ? a.volante * vel * -0.0035 : a.volante * -0.12;
   u.rolido += (rol + (a.aturdido > 0 ? Math.sin(a.aturdido * 40) * 0.12 : 0) - u.rolido) * sigue;
-  g.rotation.set(u.cabeceo, yaw, u.rolido);
-  u.giro += (vel / 0.34) * dt;
+  // Resorte: se estira al saltar y se aplasta al caer. Los golpes fuertes lo hacen dar una vuelta.
+  if (a.brinco) { u.vAlto = 5; a.brinco = false; }
+  if (a.cayo) { u.vAlto = -7 * a.cayo; a.cayo = 0; }
+  const h = Math.min(dt, 0.03);
+  u.vAlto += ((1 - u.alto) * 260 - u.vAlto * 13) * h;
+  u.alto = THREE.MathUtils.clamp(u.alto + u.vAlto * h, 0.55, 1.5);
+  g.scale.set(1 / Math.sqrt(u.alto), u.alto, 1 / Math.sqrt(u.alto));
+  u.vuelta = Math.max(0, u.vuelta - dt * 9);
+  g.position.y += Math.sin((u.vuelta / (Math.PI * 2)) * Math.PI) * 1.1;
+  if (a.eliminado !== null) u.cabeceo += dt * 5;
+  g.rotation.set(u.cabeceo, yaw, u.rolido + u.vuelta);
+  u.giro += (vel / 0.37) * dt;
   u.ruedas.forEach((r, i) => r.rotation.set(u.giro, i < 2 ? (a.derrape ? -a.drift * 0.5 : a.volante * 0.45) : 0, 0));
   g.visible = a.fantasmal <= 0 || Math.floor(a.fantasmal * 10) % 2 === 0;
 }
 
 // ---------- Humo y chispas ----------
-const N_PART = 220;
+const N_PART = 420;
 const particulas = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.3, 0), new THREE.MeshBasicMaterial(), N_PART);
 particulas.frustumCulled = false;
 const datosPart = Array.from({ length: N_PART }, () => ({ vida: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }));
@@ -113,7 +125,7 @@ function marcarHuella(a) {
   const sn = Math.sin(a.yaw), cs = Math.cos(a.yaw), y = a.y + 0.03;
   const p = [-1, 1].map((l) => [-0.13, 0.13].map((b) => {
     const d = l * 0.8 + b;
-    return [a.x - sn * 0.88 + cs * d, y - a.pend * 0.88, a.z - cs * 0.88 - sn * d];
+    return [a.x - sn * 0.84 + cs * d, y - a.pend * 0.84, a.z - cs * 0.84 - sn * d];
   }));
   if (a.huella) {
     if (Math.hypot(p[0][0][0] - a.huella[0][0][0], p[0][0][2] - a.huella[0][0][2]) < 0.7) return;
@@ -137,6 +149,8 @@ addEventListener('keydown', (e) => {
   teclas.add(e.code);
   if (e.code === 'KeyM') { alternarSonido(); textoSonido(); }
   if (!juego) return;
+  // Espacio salta si vas derecho; doblando, derrapa. E salta siempre.
+  if (e.code === 'KeyE' || (e.code === 'Space' && !leerEntrada().giro)) pedirSalto();
   if (e.code === 'KeyR' && enCarrera()) reaparecer();
   if (e.code === 'KeyT' && juego.modo === 'reloj') juego.repetir();
   if (e.code === 'Escape') salir();
@@ -149,6 +163,8 @@ for (const b of document.querySelectorAll('[data-toque]')) {
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, poner(false));
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
+function pedirSalto() { if (enCarrera()) juego.salto = juego.carrera.t + 0.13; }
+document.querySelector('[data-toque=derrape]').addEventListener('pointerdown', () => { if (!leerEntrada().giro) pedirSalto(); });
 function leerEntrada() {
   const t = (...k) => k.some((c) => teclas.has(c));
   const freno = t('ArrowDown', 'KeyS') || toque.freno;
@@ -162,7 +178,8 @@ function leerEntrada() {
 
 // ---------- Partida ----------
 let juego = null;
-let colorJugador = leer('color', COLORES[0]);
+const miAuto = { nombre: 'Vos', color: leer('color', COLORES[0]), gorro: leer('gorro', '') };
+if (!GORROS.includes(miAuto.gorro)) miAuto.gorro = '';
 const enCarrera = () => juego && !juego.demo && !juego.editor && !juego.terminado;
 
 function montar(def, opciones) {
@@ -178,37 +195,50 @@ function montar(def, opciones) {
   escena.fog = new THREE.Fog(def.colores.cielo, 130, 420);
   for (const p of datosPart) if (p.vida > 0) p.vida = 0.001;
   limpiarHuellas();
-  juego = { def, carrera, mundo, coches, acum: 0, terminado: false, camYaw: null, cuenta: 4, temblor: 0, ...opciones };
+  juego = { def, carrera, mundo, coches, acum: 0, terminado: false, camYaw: null, cuenta: 4, temblor: 0, salto: 0, ...opciones };
   for (const a of carrera.autos) {
     a.previo = { x: a.x, y: a.y, z: a.z, yaw: a.yaw };
-    a.corredor = a.jugador ? { nombre: 'Vos', color: colorJugador } : (opciones.corredores?.[a.id - 1] ?? { nombre: NOMBRES[a.id - 1], color: COLORES_RIVAL[a.id - 1] });
-    a.coche = crearCoche(a.corredor.color);
+    a.corredor = a.jugador ? { ...miAuto } : opciones.corredores[a.id - 1];
+    a.coche = crearCoche(a.corredor);
     coches.add(a.coche);
   }
   mostrar(null);
   $('hud').hidden = !!(opciones.demo || opciones.editor);
   $('tactil').hidden = !!(opciones.demo || opciones.editor) || !tactil;
   $('aviso').textContent = '';
+  $('intro').hidden = opciones.modo !== 'torneo';
   return juego;
+}
+
+const CONFETI = [0xff4f9a, 0xffd23f, 0x2fc4ff, 0x7be08a, 0xffffff];
+function confeti(a, n) {
+  for (let i = 0; i < n; i++) chispa(a.x + (Math.random() - 0.5) * 7, a.y + 2 + Math.random() * 4, a.z + (Math.random() - 0.5) * 7, CONFETI[i % 5], 9);
 }
 
 function reaparecer() {
   const a = juego.carrera.jugador;
-  if (juego.carrera.t > 0 && a.llegada === null) juego.carrera.reaparecer(a);
+  if (!juego.def.arena && juego.carrera.t > 0 && a.llegada === null) juego.carrera.reaparecer(a);
 }
 
 let torneo = null;
 function empezarTorneo() {
   iniciarSonido();
-  // Una pista al azar de cada dificultad, de la más fácil a la más difícil.
+  // Carrera, supervivencia y una carrera final.
   const alAzar = (l) => l[Math.floor(Math.random() * l.length)];
-  torneo = { ronda: 0, pistas: CUPOS.map((_, n) => alAzar(PISTAS.filter((p) => p.nivel === n))), corredores: NOMBRES.map((nombre, i) => ({ nombre, color: COLORES_RIVAL[i] })) };
+  jugarRondas([alAzar(FIESTA.filter((p) => p.nivel === 0)), alAzar(ARENAS), alAzar(FIESTA.filter((p) => p.nivel === 2))], CUPOS);
+}
+function jugarRondas(pistas, cupos) {
+  iniciarSonido();
+  torneo = { ronda: 0, pistas, cupos, corredores: NOMBRES.map((nombre, i) => ({ nombre, color: COLORES_RIVAL[i], gorro: GORROS[Math.floor(Math.random() * GORROS.length)] })) };
   empezarRonda();
 }
 function empezarRonda() {
-  montar(torneo.pistas[torneo.ronda], { modo: 'torneo', rivales: torneo.corredores.length, corredores: torneo.corredores, semilla: 1 + Math.floor(Math.random() * 1e6) });
-  const n = CUPOS[torneo.ronda];
-  $('objetivo').textContent = `${juego.def.nombre} · ${n === 1 ? 'Final: gana uno solo' : `Ronda ${torneo.ronda + 1}: pasan ${n}`}`;
+  montar(torneo.pistas[torneo.ronda], { modo: 'torneo', rivales: torneo.corredores.length, corredores: torneo.corredores, inicio: -6, semilla: 1 + Math.floor(Math.random() * 1e6) });
+  const n = torneo.cupos[torneo.ronda], { def } = juego;
+  $('introRonda').textContent = n === 1 ? 'Final' : `Ronda ${torneo.ronda + 1}`;
+  $('introNombre').textContent = def.nombre;
+  $('introMeta').textContent = def.arena ? (n === 1 ? 'Gana el último en pie' : `Aguantá hasta que queden ${n}`) : (n === 1 ? 'Solo gana el primero' : `Llegá entre los primeros ${n}`);
+  $('introConsejo').textContent = def.consejo;
 }
 function empezarReloj(def, clave, desdeEditor = false) {
   iniciarSonido();
@@ -218,7 +248,7 @@ function empezarReloj(def, clave, desdeEditor = false) {
   $('objetivo').textContent = `${def.nombre} · ${marca ? `Mejor: ${formato(marca.tiempo)}` : 'Marcá tu primer tiempo'}`;
   juego.grabado = [];
   if (marca) {
-    juego.fantasma = { datos: marca.recorrido, coche: crearCoche(colorJugador, true) };
+    juego.fantasma = { datos: marca.recorrido, coche: crearCoche(miAuto, true) };
     juego.coches.add(juego.fantasma.coche);
   }
 }
@@ -229,6 +259,8 @@ function terminar(paso) {
   $('hud').hidden = true;
   $('tactil').hidden = true;
   sonarFinal(paso);
+  if (paso) confeti(a, 70);
+
   let titulo, texto, boton, accion, lista = [];
   if (juego.modo === 'reloj') {
     const k = juego.clave, antes = leer(k, null);
@@ -239,23 +271,30 @@ function terminar(paso) {
     boton = 'Otra vez';
     accion = juego.repetir;
   } else {
-    const cupo = CUPOS[torneo.ronda], orden = c.posiciones();
+    const cupo = torneo.cupos[torneo.ronda], orden = c.posiciones();
     const puesto = orden.indexOf(a) + 1;
+    const { cupos, pistas } = torneo, repetir = () => jugarRondas(pistas, cupos);
+    const denuevo = pistas.length === 1 ? repetir : empezarTorneo;
     lista = orden.map((q, i) => ({ ...q.corredor, puesto: i + 1, pasa: i < cupo, yo: q === a }));
     if (!paso) {
       titulo = '¡Eliminado!';
       texto = `Quedaste ${puesto}.º y ${cupo === 1 ? 'ganaba uno solo' : `pasaban ${cupo}`}`;
       boton = 'Jugar de nuevo';
-      accion = empezarTorneo;
+      accion = denuevo;
     } else if (cupo === 1) {
-      titulo = '¡Ganaste el torneo!';
-      texto = `Final en ${formato(a.llegada)}`;
+      const coronas = leer('coronas', 0) + 1;
+      guardar('coronas', coronas);
+      titulo = '¡La corona es tuya!';
+      texto = `Ya ganaste ${coronas} ${coronas === 1 ? 'corona' : 'coronas'}`;
+      juego.campeon = true;
+      a.coche.children.filter((h) => GORROS.includes(h.name)).forEach((h) => a.coche.remove(h));
+      a.coche.add(gorros.getObjectByName('Corona').clone(true));
       boton = 'Jugar de nuevo';
-      accion = empezarTorneo;
+      accion = denuevo;
     } else {
       titulo = '¡Clasificaste!';
-      texto = `Llegaste ${puesto}.º en ${formato(a.llegada)}`;
-      boton = 'Siguiente pista';
+      texto = a.llegada === null ? `Aguantaste y quedan ${cupo} autos` : `Llegaste ${puesto}.º en ${formato(a.llegada)}`;
+      boton = 'Siguiente ronda';
       accion = () => {
         torneo.corredores = orden.filter((q) => q !== a).slice(0, cupo - 1).map((q) => q.corredor);
         torneo.ronda++;
@@ -301,8 +340,15 @@ function filaPista(def, clave, alEditar) {
 }
 function irAlMenu() {
   torneo = null;
-  montar(PISTAS[Math.floor(Math.random() * PISTAS.length)], { demo: true, rivales: 9, semilla: 1 + Math.floor(Math.random() * 1e6) });
-  $('listaPistas').replaceChildren(...PISTAS.map((p, i) => filaPista(p, 'marca' + i)));
+  montar(FIESTA[0], { demo: true, rivales: 0, semilla: 1 });
+  const coronas = leer('coronas', 0);
+  $('coronas').textContent = coronas ? `Coronas ganadas: ${coronas}` : 'Todavía no ganaste ninguna corona.';
+  $('listaPistas').replaceChildren(...PISTAS.map((p, i) => filaPista(p, 'marca' + i)), ...FIESTA.map((p, i) => filaPista(p, 'marcaF' + i)));
+  $('listaArenas').replaceChildren(...ARENAS.map((p) => {
+    const b = crear('button', { className: 'pista', textContent: p.nombre, onclick: () => jugarRondas([p], [1]) });
+    b.style.setProperty('--c', '#' + p.colores.borde.toString(16).padStart(6, '0'));
+    return b;
+  }));
   $('listaPropias').replaceChildren(...leer('propias', []).map((p) => filaPista(pistaDeBloques(p), clavePropia(p), () => abrirEditor(p))));
   const ajena = deCodigo(new URLSearchParams(location.hash.slice(1)).get('pista'));
   $('compartida').hidden = !ajena;
@@ -431,13 +477,34 @@ COLORES.forEach((c, i) => {
   const b = document.createElement('button');
   b.style.background = '#' + c.toString(16).padStart(6, '0');
   b.setAttribute('aria-label', 'Color ' + ['rojo', 'azul', 'amarillo', 'verde', 'violeta', 'rosa'][i]);
-  b.setAttribute('aria-pressed', c === colorJugador);
+  b.setAttribute('aria-pressed', c === miAuto.color);
   b.onclick = () => {
-    colorJugador = c;
+    miAuto.color = c;
     guardar('color', c);
+    vestir();
     for (const o of $('colores').children) o.setAttribute('aria-pressed', o === b);
   };
   $('colores').append(b);
+});
+function vestir() {
+  if (!juego?.demo) return;
+  const a = juego.carrera.jugador;
+  juego.coches.remove(a.coche);
+  a.coche = crearCoche(miAuto);
+  a.brinco = true;
+  juego.coches.add(a.coche);
+}
+GORROS.forEach((g) => {
+  const b = document.createElement('button');
+  b.textContent = { '': 'Sin gorro', Helice: 'Hélice' }[g] ?? g;
+  b.setAttribute('aria-pressed', g === miAuto.gorro);
+  b.onclick = () => {
+    miAuto.gorro = g;
+    guardar('gorro', g);
+    for (const o of $('gorros').children) o.setAttribute('aria-pressed', o === b);
+    vestir();
+  };
+  $('gorros').append(b);
 });
 $('torneo').onclick = empezarTorneo;
 $('resMenu').onclick = salir;
@@ -459,15 +526,28 @@ function avisar(txt, ms = 900) {
 
 // ---------- Bucle ----------
 function simular(dt) {
-  if (juego.editor) { juego.carrera.t += dt; return; }
+  if (juego.editor || juego.demo) {
+    juego.carrera.t += dt;
+    // En el lobby el auto da saltitos.
+    const a = juego.carrera.jugador, u = (juego.carrera.t * 0.9) % 2;
+    if (juego.demo) {
+      const y = u < 0.6 ? 1.1 * Math.sin((u / 0.6) * Math.PI) : 0;
+      if (y > 0 && a.y === 0) a.brinco = true;
+      if (y === 0 && a.y > 0) a.cayo = 0.8;
+      a.y = a.previo.y = y;
+    }
+    return;
+  }
   const c = juego.carrera, yo = c.jugador;
   juego.acum += dt;
   const entrada = juego.demo ? null : leerEntrada();
   while (juego.acum >= PASO) {
     juego.acum -= PASO;
     for (const a of c.autos) Object.assign(a.previo, { x: a.x, y: a.y, z: a.z, yaw: a.yaw });
-    if (juego.demo) yo.fantasmal = 1;
+    if (entrada) entrada.salto = c.t < juego.salto && c.t > 0;
     c.paso(entrada);
+    if (yo.brinco && !yo.sono) { juego.salto = 0; yo.sono = true; nota(300, 0.16, 'sine', 0.3, 620); }
+    if (yo.enPiso) yo.sono = false;
     for (const a of c.autos) {
       if (a.reaparecio) {
         a.reaparecio = false;
@@ -476,6 +556,7 @@ function simular(dt) {
       }
       if (a.golpe > 0) {
         if (a.golpe > 5) for (let i = 0; i < 7; i++) chispa(a.x, a.y + 0.7, a.z, i % 2 ? 0xffd23f : 0xffffff, 12);
+        if (a.golpe > 13) a.coche.userData.vuelta = Math.PI * 2;
         if (a === yo && !juego.demo) { sonarGolpe(a.golpe); juego.temblor = Math.min(0.6, a.golpe * 0.03); }
         a.golpe = 0;
       }
@@ -501,10 +582,9 @@ function simular(dt) {
       }
     }
   }
-  if (juego.demo) {
-    if (c.llegados.length >= 5 || c.t > 70) irAlMenu();
-    return;
-  }
+  if (juego.campeon && Math.random() < dt * 14) confeti(yo, 6);
+  if (c.t > -3) $('intro').hidden = true;
+  for (const a of c.autos) if (a.cayoFuera) { a.cayoFuera = false; if (a === yo) nota(420, 0.7, 'sine', 0.3, 70); }
   const falta = Math.ceil(-c.t);
   if (c.t < 0 && falta < juego.cuenta) { juego.cuenta = falta; avisar(String(falta)); nota(440, 0.14); }
   if (c.t >= 0 && juego.cuenta > 0) { juego.cuenta = 0; avisar('¡Dale!'); nota(880, 0.35); }
@@ -512,9 +592,16 @@ function simular(dt) {
   if (!juego.terminado) {
     if (juego.modo === 'reloj') { if (yo.llegada !== null) terminar(true); }
     else {
-      const cupo = CUPOS[torneo.ronda], lugar = c.llegados.indexOf(yo);
-      if (lugar >= 0 && lugar < cupo) terminar(true);
-      else if (c.llegados.length >= cupo) terminar(false);
+      const cupo = torneo.cupos[torneo.ronda];
+      if (c.arena) {
+        const lugar = c.posiciones().indexOf(yo);
+        if (yo.eliminado !== null && lugar >= cupo) terminar(false);
+        else if (c.vivos().length <= cupo) terminar(lugar < cupo);
+      } else {
+        const lugar = c.llegados.indexOf(yo);
+        if (lugar >= 0 && lugar < cupo) terminar(true);
+        else if (c.llegados.length >= cupo) terminar(false);
+      }
     }
   }
 }
@@ -524,11 +611,23 @@ function hud() {
   $('tiempo').textContent = formato(Math.max(0, yo.llegada ?? c.t));
   $('velocidad').textContent = Math.round(Math.hypot(yo.vx, yo.vz) * 5);
   $('barra').style.transform = `scaleX(${Math.min(1, yo.avance / c.pista.meta)})`;
+  $('hud').style.visibility = c.t < -3 ? 'hidden' : '';
+  $('volver').hidden = $('barra').parentElement.hidden = c.arena;
   if (juego.modo === 'torneo') {
-    const p = c.posiciones().indexOf(yo) + 1;
-    $('puesto').textContent = `${p}.º`;
-    $('puesto').classList.toggle('peligro', p > CUPOS[torneo.ronda]);
-    $('de').textContent = `de ${c.autos.length}`;
+    const cupo = torneo.cupos[torneo.ronda];
+    if (c.arena) {
+      const n = c.vivos().length;
+      $('puesto').textContent = n;
+      $('puesto').classList.toggle('peligro', false);
+      $('de').textContent = 'en pie';
+      $('objetivo').textContent = cupo === 1 ? 'Gana el último' : `Pasan ${cupo}`;
+    } else {
+      const p = c.posiciones().indexOf(yo) + 1;
+      $('puesto').textContent = `${p}.º`;
+      $('puesto').classList.toggle('peligro', p > cupo);
+      $('de').textContent = `de ${c.autos.length}`;
+      $('objetivo').textContent = `Clasificados: ${Math.min(cupo, c.llegados.length)} de ${cupo}`;
+    }
   } else { $('puesto').textContent = ''; $('de').textContent = ''; }
 }
 
@@ -537,7 +636,7 @@ function encuadrar() {
   // Con un panel abierto, corre la vista para que la acción quede en la parte libre.
   const conPanel = juego.demo || juego.editor || !$('resultado').hidden;
   if (conPanel && innerWidth > 700) camara.setViewOffset(innerWidth, innerHeight, -Math.min(430, innerWidth) / 2, 0, innerWidth, innerHeight);
-  else if (juego.editor) camara.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.3, innerWidth, innerHeight);
+  else if (juego.editor || juego.demo) camara.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.3, innerWidth, innerHeight);
   else camara.clearViewOffset();
   camara.updateProjectionMatrix();
 }
@@ -545,10 +644,46 @@ function moverCamara(dt) {
   marcador.visible = !!juego.editor;
   if (juego.editor) { camaraEditor(dt); encuadrar(); return; }
   const c = juego.carrera;
-  let a = c.jugador;
+  const a = c.jugador;
   if (juego.demo) {
-    if (!juego.seguido || juego.seguido.llegada !== null) juego.seguido = c.posiciones().find((q) => !q.jugador && q.llegada === null) ?? c.autos[0];
-    a = juego.seguido;
+    // Lobby: el auto de frente, con la cámara meciéndose.
+    const g = a.yaw + 0.55 + Math.sin(c.t * 0.5) * 0.35, cerca = innerWidth > 700 ? 6.4 : 8;
+    camara.position.set(a.x + Math.sin(g) * cerca, 2.3, a.z + Math.cos(g) * cerca);
+    camara.lookAt(mira.set(a.x, 1.05, a.z));
+    camara.fov = 45;
+    encuadrar();
+    sol.target.position.set(a.x, 0, a.z);
+    sol.position.set(a.x + 30, 70, a.z + 45);
+    return;
+  }
+  if (a.eliminado !== null) {
+    // Quedaste afuera: la cámara mira la arena desde arriba.
+    const m = c.pista.piezas[0].largo / 2, g = c.t * 0.15, k = 1 - Math.exp(-dt * 3);
+    camara.position.lerp(foco.set(Math.sin(g) * 40, 24, m + Math.cos(g) * 40), k);
+    camara.lookAt(mira.set(0, -6, m));
+    encuadrar();
+    sol.target.position.copy(mira);
+    sol.position.copy(mira).add(foco.set(38, 75, -28));
+    return;
+  }
+  if (c.t < -3 && juego.modo === 'torneo') {
+    // Presentación: un vuelo por la pista antes de largar.
+    const k = Math.min(1, Math.max(0, (c.t + 6) / 3)), s = k * k * (3 - 2 * k);
+    if (c.arena) {
+      const m = c.pista.piezas[0].largo / 2, g = 2.2 + s * 1.6;
+      camara.position.set(Math.sin(g) * 46, 26, m + Math.cos(g) * 46);
+      camara.lookAt(mira.set(0, -4, m));
+    } else {
+      const q = c.pista.punto(60 + (1 - s) * c.pista.largo * 0.4), z = c.pista.punto(95 + (1 - s) * c.pista.largo * 0.4);
+      camara.position.set(q.x - Math.sin(q.yaw) * 14, q.y + 17, q.z - Math.cos(q.yaw) * 14);
+      camara.lookAt(mira.set(z.x, z.y, z.z));
+    }
+    camara.fov = 65;
+    camara.clearViewOffset();
+    camara.updateProjectionMatrix();
+    sol.target.position.copy(mira);
+    sol.position.copy(mira).add(new THREE.Vector3(38, 75, -28));
+    return;
   }
   const p = a.coche.position, vel = Math.hypot(a.vx, a.vz);
   // Mira hacia donde se mueve el auto, no solo hacia donde apunta: ayuda al derrapar.
@@ -561,7 +696,7 @@ function moverCamara(dt) {
   juego.camYaw += d * Math.min(1, dt * 5);
   juego.camY += (p.y - juego.camY) * Math.min(1, dt * 9);
   const sn = Math.sin(juego.camYaw), cs = Math.cos(juego.camYaw);
-  const atras = juego.demo ? 11 : 7.6, alto = juego.demo ? 6 : 3.7;
+  const [atras, alto] = c.arena ? [10, 6.4] : juego.def.ancho ? [9, 4.9] : [7.8, 4];
   juego.temblor *= Math.exp(-dt * 7);
   const t = juego.temblor;
   camara.position.set(p.x - sn * atras + (Math.random() - 0.5) * t, juego.camY + alto + (Math.random() - 0.5) * t, p.z - cs * atras);
@@ -578,8 +713,6 @@ function moverCamara(dt) {
 function dibujar(dt) {
   const c = juego.carrera, alfa = juego.acum / PASO;
   for (const a of c.autos) moverCoche(a.coche, a, alfa, dt);
-  if (juego.demo) c.jugador.coche.visible = false;
-  if (juego.editor) c.jugador.coche.visible = true;
   if (juego.fantasma) {
     const f = juego.fantasma, u = Math.max(0, c.t * 20), i = Math.min(f.datos.length - 1, Math.floor(u)), j = Math.min(f.datos.length - 1, i + 1), k = Math.min(1, u - i);
     const A = f.datos[i], B = f.datos[j];
@@ -613,10 +746,11 @@ window.stucar = {
     for (let t = 0; t < seg; t += 1 / 60) {
       if (piloto && juego.carrera.t >= 0) {
         const j = juego.carrera.jugador;
-        Object.assign(j, { carril: 0, lado: 1, quieto: j.quieto ?? 0, marchaAtras: j.marchaAtras ?? 0, sabePuertas: true, mejor: j.mejor ?? 0, sinAvanzar: j.sinAvanzar ?? 0, jugador: false });
+        Object.assign(j, { carril: 0, reflejos: 1, duda: j.duda ?? 0, lado: 1, quieto: j.quieto ?? 0, marchaAtras: j.marchaAtras ?? 0, sabePuertas: true, mejor: j.mejor ?? 0, sinAvanzar: j.sinAvanzar ?? 0, jugador: false });
         const e = juego.carrera.pensar(j);
         j.jugador = true;
         teclas.clear();
+        if (e.salto) pedirSalto();
         if (e.acel) teclas.add('KeyW');
         if (e.freno) teclas.add('KeyS');
         if (e.giro > 0.15) teclas.add('KeyA');
@@ -629,8 +763,10 @@ window.stucar = {
   },
 };
 
-new GLTFLoader().load('modelos/auto.glb', (g) => {
-  modelo = g.scene;
+const cargador = new GLTFLoader();
+Promise.all(['modelos/auto.glb', 'modelos/gorros.glb'].map((u) => cargador.loadAsync(u))).then(([a, g]) => {
+  modelo = a.scene;
+  gorros = g.scene;
   irAlMenu();
   requestAnimationFrame(cuadro);
-}, undefined, () => { $('aviso').textContent = 'No se pudo cargar el auto. Recargá la página.'; });
+}).catch((e) => { console.error(e); $('aviso').textContent = 'No se pudo cargar el auto. Recargá la página.'; });

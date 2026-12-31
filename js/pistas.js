@@ -161,6 +161,98 @@ export const PISTAS = [
   },
 ];
 
+// ---------- Pistas anchas del torneo ----------
+const bola = (s, d, vel, fase = 0, recorrido = 60) => ({ tipo: 'bola', s, d, vel, fase, recorrido, radio: 2.2 });
+const barrera = (s, vel = 0, rango = 0, fase = 0) => ({ tipo: 'barrera', s, vel, rango, fase });
+const mazos2 = (s, vel, fase = 0) => [{ ...mazo(s, vel, fase), d: -6, marco: true }, { ...mazo(s, vel, fase + 1.8), d: 6 }];
+const C = { control: true }, SB = { control: true, baranda: false };
+
+export const FIESTA = [
+  {
+    nombre: 'Calle Golosina', nivel: 0, ancho: 24, consejo: 'Saltá las barreras y elegí bien la puerta.',
+    colores: { cielo: 0x7fdcff, piso: 0xffd9ec, piso2: 0xffc4e1, borde: 0xff4f9a, isla: 0x7be08a, agua: 0x4a7dff },
+    piezas: [
+      recta(50, C),
+      recta(66, { obs: [bocha(12, -7, 1.6), bocha(12, 7, 1.6), bocha(26, 0, 1.6), bocha(40, -8, 1.6), bocha(40, 8, 1.6), bocha(52, -3, 1.6), bocha(52, 4, 1.6)] }),
+      recta(62, { ...C, obs: [barrera(18), barrera(40, 1.5, 5)] }),
+      curva(90, 38),
+      recta(62, { ...C, obs: [puertas(24), puertas(46)] }),
+      recta(64, { ...SB, obs: [aspa(18, 1.5, { d: -6.5 }), aspa(18, -1.5, { d: 6.5 }), aspa(44, 1.6, { largo: 7 })] }),
+      recta(20, { ...C, obs: [turbo(8, -6), turbo(8, 0), turbo(8, 6)] }),
+      salto(), hueco(10),
+      recta(80, C),
+    ],
+  },
+  {
+    nombre: 'Montaña Rodante', nivel: 0, ancho: 24, consejo: 'Las bolas bajan rodando: movete o te llevan puesto.',
+    colores: { cielo: 0xffd58a, piso: 0xd6f27c, piso2: 0xc3e463, borde: 0xff7a1f, isla: 0x3fbf7f, agua: 0x18a0a8 },
+    piezas: [
+      recta(50, C),
+      recta(80, { ...C, sube: 11, obs: [bola(78, -8, 13), bola(78, 0, 13, 28), bola(78, 8, 13, 46)] }),
+      recta(40, { ...C, obs: [barrera(18, 1.4, 5)] }),
+      curva(-90, 38),
+      recta(48, { ...SB, obs: [viento(14, 1, 0, 80), viento(34, -1, 1.5, 80)] }),
+      recta(76, { ...C, sube: 10, obs: [bola(74, -8, 16, 10), bola(74, -2.5, 14, 40), bola(74, 3, 16, 24), bola(74, 8.5, 14, 52)] }),
+      recta(28, { ...SB, obs: [trampolin(25)] }),
+      hueco(10, -6),
+      recta(44, C),
+      losas(24, {}),
+      recta(76, C),
+    ],
+  },
+  {
+    nombre: 'Parque de Mazos', nivel: 2, ancho: 24, consejo: 'Final. No te apures donde se mueve todo.',
+    colores: { cielo: 0xc9a2ff, piso: 0xfff0b8, piso2: 0xffe494, borde: 0x7a3dff, isla: 0xff8fc0, agua: 0x3b2a9c },
+    piezas: [
+      recta(50, C),
+      recta(60, { ...SB, obs: [...mazos2(18, 1.8), ...mazos2(42, 1.9, 1)] }),
+      recta(56, { ...C, obs: [barrera(16, 1.8, 5), barrera(38, 1.9, 6, 1)] }),
+      curva(90, 38),
+      losas(30, {}),
+      recta(20, C),
+      recta(62, { ...SB, obs: [aspa(20, 1.6, { d: -6.5 }), aspa(20, -1.6, { d: 6.5 }), aspa(46, 1.7, { largo: 7.5 })] }),
+      curva(-90, 38, C),
+      recta(60, { ...C, obs: [empujador(18, 1, 1.3), empujador(36, -1, 1.3, 1.5)] }),
+      recta(56, { ...C, obs: [puertas(22), puertas(42)] }),
+      recta(20, { ...C, obs: [turbo(8, -6), turbo(8, 0), turbo(8, 6)] }),
+      salto(2.2), hueco(14, -3),
+      recta(80, C),
+    ],
+  },
+  {
+    nombre: 'La Corona', nivel: 2, ancho: 24, consejo: 'Final. Subí hasta arriba y quedate con la corona.',
+    colores: { cielo: 0xff9fb8, piso: 0xe3f4ff, piso2: 0xc9e8ff, borde: 0xffb200, isla: 0x5ad1c8, agua: 0x2c6fdb },
+    piezas: [
+      recta(50, C),
+      recta(60, { ...C, obs: [barrera(16, 2, 4), barrera(30, 2, 4, 1.5), barrera(46, 2, 4, 3)] }),
+      recta(70, { ...C, sube: 10, obs: [bola(68, -8, 17), bola(68, -2.5, 15, 36), bola(68, 3, 17, 20), bola(68, 8.5, 15, 50)] }),
+      curva(-90, 38, C),
+      recta(50, { ...SB, obs: [...mazos2(14, 2), aspa(36, -1.8, { largo: 9 })] }),
+      losas(30, {}),
+      recta(30, { ...SB, obs: [trampolin(27)] }),
+      hueco(10, 1),
+      recta(50, C),
+      curva(90, 38, C),
+      recta(76, { ...C, sube: 11, obs: [bola(74, -8.5, 18), bola(74, -3, 18, 40), bola(74, 3, 18, 20), bola(74, 8.5, 18, 50)] }),
+      recta(62, { ...C, obs: [puertas(14), barrera(28, 2, 3)] }),
+    ],
+  },
+];
+
+// ---------- Supervivencia: queda afuera el que se cae ----------
+export const ARENAS = [
+  {
+    nombre: 'Piso Frágil', arena: true, velMax: 15, consejo: 'Las losas se caen al pisarlas. ¡No te quedes quieto!',
+    colores: { cielo: 0x8be9d8, piso: 0xffffff, piso2: 0xffe0f0, borde: 0xff5fa2, isla: 0x7a5af5, agua: 0x7a3dff },
+    piezas: [0, 1, 2].map((capa) => ({ tipo: 'losas', largo: 48, ancho: 48, capa })),
+  },
+  {
+    nombre: 'La Licuadora', arena: true, velMax: 17, consejo: 'Saltá los brazos con Espacio. Cada vez giran más rápido.',
+    colores: { cielo: 0xffc86b, piso: 0x8fe3ff, piso2: 0x74d6f7, borde: 0xff4438, isla: 0xffd23f, agua: 0xff5f7e },
+    piezas: [{ tipo: 'disco', largo: 42, ancho: 42, capa: 0, obs: [aspa(21, 0.5, { largo: 20.5, brazos: 2, acel: 0.06 })] }],
+  },
+];
+
 // ---------- Bloques del editor ----------
 // Cada bloque es una letra, así una pista entera entra en un link corto.
 export const BLOQUES = {
@@ -184,6 +276,8 @@ export const BLOQUES = {
   m: { nombre: 'Mazos', piezas: () => [recta(46, { control: true, baranda: false, obs: [mazo(16, 1.9), mazo(32, 1.9, 1.5)] })] },
   e: { nombre: 'Empujadores', piezas: () => [recta(46, { control: true, obs: [empujador(16, 1, 1.7), empujador(32, -1, 1.7, 1.5)] })] },
   p: { nombre: 'Puertas', piezas: () => [recta(46, { control: true, obs: [puertas(30)] })] },
+  n: { nombre: 'Barreras', piezas: () => [recta(46, { control: true, obs: [barrera(16), barrera(34, 1.6, 4)] })] },
+  q: { nombre: 'Bolas', piezas: () => [recta(60, { control: true, sube: 7, obs: [bola(58, -3, 14), bola(58, 3, 14, 30)] })] },
   v: { nombre: 'Viento', piezas: () => [recta(46, { control: true, baranda: false, obs: [viento(14, 1), viento(32, -1, 1.5)] })] },
 };
 
