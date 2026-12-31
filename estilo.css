@@ -1,0 +1,71 @@
+:root { --tinta: #16203a; --rojo: #ff4438; --sol: #ffd23f; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #8fd3ff; }
+body { font: 700 16px/1.4 Nunito, system-ui, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; }
+#lienzo { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+h1, h2, .grande, #aviso, #puesto, #tiempo, #velocidad { font-family: 'Lilita One', Nunito, sans-serif; font-weight: 400; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--sol); outline-offset: 3px; }
+
+.pantalla {
+  position: fixed; inset: 0 auto 0 0; width: min(430px, 100%); padding: 28px clamp(20px, 5vw, 40px);
+  display: flex; flex-direction: column; justify-content: safe center; gap: 12px; overflow-y: auto; touch-action: pan-y;
+  background: var(--tinta);
+}
+.pantalla h1 { margin: 0; font-size: clamp(2.6rem, 9vw, 4.6rem); line-height: 1; color: var(--sol); }
+#resultado h1 { font-size: clamp(2.2rem, 8vw, 3.2rem); }
+.pantalla h2 { margin: 12px 0 0; font-size: 1.25rem; }
+.pantalla p { margin: 0; color: #c9d3ec; }
+.grande { padding: 14px 22px; font-size: 1.6rem; border-radius: 14px; background: var(--rojo); box-shadow: 0 6px 0 #a81f18; }
+.grande:hover { background: #ff5a4e; }
+.grande:active { transform: translateY(4px); box-shadow: 0 2px 0 #a81f18; }
+.chico { align-self: flex-start; padding: 8px 14px; border-radius: 10px; background: #2b3860; }
+.chico:hover { background: #38487a; }
+#listaPistas { display: grid; gap: 8px; }
+.pista { display: flex; justify-content: space-between; padding: 11px 14px; border-radius: 10px; background: #243056; border-left: 8px solid var(--c); text-align: left; }
+.pista:hover { background: #304072; }
+.pista span { color: #c9d3ec; font-variant-numeric: tabular-nums; }
+#colores { display: flex; gap: 10px; }
+#colores button { width: 40px; height: 40px; border-radius: 50%; }
+#colores button[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--tinta), 0 0 0 6px #fff; }
+.teclas { font-size: .9rem; margin-top: 8px !important; }
+kbd { font: inherit; color: #fff; padding: 1px 6px; border-radius: 5px; background: #2b3860; }
+@media (pointer: coarse) { .teclas { display: none; } }
+
+#resLista { list-style: none; margin: 4px 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: row; gap: 4px 10px; }
+#resLista li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; }
+#resLista b { min-width: 1.4em; text-align: right; }
+#resLista i { width: 14px; height: 14px; border-radius: 4px; }
+#resLista .fuera { opacity: .5; }
+#resLista .yo { background: #304072; opacity: 1; color: var(--sol); }
+
+#hud { position: fixed; inset: 0; pointer-events: none; padding: max(14px, env(safe-area-inset-top)) 18px 14px; text-shadow: 0 2px 0 var(--tinta), 0 0 8px rgb(22 32 58 / .7); }
+#hud > div { position: absolute; }
+.izq { left: 18px; top: 12px; }
+#puesto { font-size: 3.2rem; line-height: 1; }
+#puesto.peligro { color: #ff9d8f; }
+#objetivo { margin: 0; }
+.centro { left: 50%; top: 14px; transform: translateX(-50%); text-align: center; }
+#tiempo { font-size: 2rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.avance { width: min(240px, 34vw); height: 8px; margin-top: 4px; border-radius: 4px; background: rgb(22 32 58 / .55); overflow: hidden; }
+#barra { height: 100%; background: var(--sol); transform-origin: left; transform: scaleX(0); }
+.der { right: 18px; top: 14px; display: flex; gap: 8px; }
+.der button { pointer-events: auto; padding: 7px 12px; border-radius: 9px; background: rgb(22 32 58 / .75); }
+.vel { right: 18px; bottom: 14px; }
+#velocidad { font-size: 3rem; line-height: 1; }
+#aviso { position: fixed; left: 0; right: 0; top: 24%; text-align: center; font-size: clamp(3rem, 12vw, 6rem); color: var(--sol); text-shadow: 0 5px 0 var(--tinta); pointer-events: none; }
+.salta { animation: salta .3s ease-out; }
+@keyframes salta { from { transform: scale(1.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .salta { animation: none; } }
+
+#tactil { position: fixed; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); padding: 0 18px; display: flex; justify-content: space-between; pointer-events: none; }
+#tactil div { display: flex; gap: 12px; align-items: flex-end; }
+#tactil button { pointer-events: auto; touch-action: none; width: 78px; height: 78px; border-radius: 20px; background: rgb(22 32 58 / .6); }
+@media (pointer: coarse) { .vel { bottom: 112px; } }
+@media (max-width: 560px) {
+  .centro { top: 74px; }
+  .der button { padding: 6px 9px; font-size: .85rem; }
+  .izq { max-width: 45vw; }
+  #puesto { font-size: 2.4rem; }
+}
