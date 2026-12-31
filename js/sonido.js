@@ -1,5 +1,5 @@
 // Sonidos generados en el momento, sin archivos.
-let ctx, salida, motor, ganMotor, filtro;
+let ctx, salida, motor, ganMotor, filtro, ganChirrido, filtroChirrido;
 export let mudo = localStorage.getItem('stucar.mudo') === '1';
 
 export function iniciarSonido() {
@@ -18,6 +18,19 @@ export function iniciarSonido() {
   ganMotor.gain.value = 0;
   motor.connect(filtro).connect(ganMotor).connect(salida);
   motor.start();
+  // Chirrido de gomas: ruido filtrado en bucle.
+  const ruido = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = ruido.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const fuente = ctx.createBufferSource();
+  fuente.buffer = ruido;
+  fuente.loop = true;
+  filtroChirrido = ctx.createBiquadFilter();
+  filtroChirrido.type = 'bandpass';
+  filtroChirrido.Q.value = 7;
+  ganChirrido = ctx.createGain();
+  ganChirrido.gain.value = 0;
+  fuente.connect(filtroChirrido).connect(ganChirrido).connect(salida);
+  fuente.start();
 }
 
 export function alternarSonido() {
@@ -51,3 +64,9 @@ export function nota(frec, dur = 0.15, tipo = 'square', vol = 0.15, hasta = frec
 export const sonarGolpe = (f) => nota(170, 0.18, 'triangle', Math.min(0.6, 0.15 + f * 0.02), 45);
 export const sonarControl = () => { nota(660, 0.1); setTimeout(() => nota(990, 0.16), 90); };
 export const sonarFinal = (bien) => (bien ? [523, 659, 784, 1047] : [330, 262, 196]).forEach((f, i) => setTimeout(() => nota(f, 0.22), i * 130));
+
+export function sonarDerrape(activo, carga) {
+  if (!ctx) return;
+  filtroChirrido.frequency.setTargetAtTime(850 + Math.min(carga, 1.6) * 350, ctx.currentTime, 0.05);
+  ganChirrido.gain.setTargetAtTime(activo ? 0.35 : 0, ctx.currentTime, 0.04);
+}

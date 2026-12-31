@@ -3,13 +3,15 @@ import { Pista, RADIO_AUTO, azar, chocarObstaculo, difAngulo, mazoAngulo, indice
 
 export const PASO = 1 / 120;
 const GRAVEDAD = 30, VEL_MAX = 33, VEL_TURBO = 45;
+// Derrape: segundos de carga para cada turbo y cuánto dura.
+export const CARGA_1 = 0.5, CARGA_2 = 1.1;
 const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function crearAuto(pos, datos) {
   return {
     x: pos.x, y: pos.y, z: pos.z, yaw: pos.yaw, vx: 0, vy: 0, vz: 0,
     enPiso: true, pend: 0, pieza: 0, avance: 0, control: 0, dLat: 0,
-    aturdido: 0, turbo: 0, golpe: 0, fantasmal: 0, volante: 0, derrape: false,
+    aturdido: 0, turbo: 0, golpe: 0, fantasmal: 0, volante: 0, derrape: false, drift: 0, carga: 0, salida: 0,
     llegada: null, caidas: 0, habilidad: 1, ...datos,
   };
 }
@@ -64,13 +66,15 @@ export class Carrera {
     a.turbo = Math.max(0, a.turbo - dt);
     a.fantasmal = Math.max(0, a.fantasmal - dt);
     a.volante += (e.giro - a.volante) * Math.min(1, dt * 12);
-    a.derrape = !!e.derrape && a.enPiso;
+    a.salida = Math.max(0, a.salida - dt);
+    this.derrapar(a, e);
 
-    if (a.enPiso) {
+    if (a.enPiso && a.drift) this.moverDerrapando(a, e);
+    else if (a.enPiso) {
       let sn = Math.sin(a.yaw), cs = Math.cos(a.yaw);
       let vf = a.vx * sn + a.vz * cs;
       const max = (a.turbo > 0 ? VEL_TURBO : VEL_MAX) * a.habilidad;
-      const giro = (2.7 - 0.9 * Math.min(1, Math.abs(vf) / VEL_MAX)) * (a.derrape ? 1.4 : 1);
+      const giro = (2.7 - 0.9 * Math.min(1, Math.abs(vf) / VEL_MAX));
       a.yaw += a.volante * giro * limitar(vf / 7, -1, 1) * dt;
       sn = Math.sin(a.yaw); cs = Math.cos(a.yaw);
       vf = a.vx * sn + a.vz * cs;
@@ -83,8 +87,11 @@ export class Carrera {
         else if (a.llegada === null) vf = Math.max(-11, vf - 20 * dt);
       }
       if (!e.acel && !e.freno) vf -= vf * 0.7 * dt;
-      const agarre = a.aturdido > 0 ? 1 : a.hielo ? (a.derrape ? 0.8 : 1.9) : a.derrape ? 2 : 8;
+      const agarre = a.aturdido > 0 ? 1 : a.hielo ? 1.9 : 8;
+      const vlAntes = vl;
       vl *= Math.exp(-agarre * dt);
+      // Al salir de un derrape la velocidad lateral pasa a ser de avance: no se frena.
+      if (a.salida > 0 && vf > 0) vf = Math.sqrt(vf * vf + vlAntes * vlAntes - vl * vl);
       a.vx = sn * vf + cs * vl;
       a.vz = cs * vf - sn * vl;
     } else {
@@ -142,6 +149,48 @@ export class Carrera {
     if (a.y < this.pista.piezas[a.pieza].minY - 9) this.reaparecer(a);
   }
 
+  // Empieza al doblar con el derrape apretado; al soltarlo da turbo según la carga.
+  derrapar(a, e) {
+    const vel = Math.hypot(a.vx, a.vz);
+    if (!a.drift) {
+      const adelante = a.vx * Math.sin(a.yaw) + a.vz * Math.cos(a.yaw);
+      if (e.derrape && a.enPiso && a.aturdido <= 0 && adelante > 11 && Math.abs(e.giro) > 0.3) {
+        a.drift = Math.sign(e.giro);
+        a.carga = 0;
+      }
+    } else if (a.aturdido > 0 || vel < 8) {
+      a.drift = 0; // un golpe corta el derrape sin premio
+      a.carga = 0;
+    } else if (!e.derrape) {
+      if (a.carga >= CARGA_1) {
+        a.turbo = Math.max(a.turbo, a.carga >= CARGA_2 ? 1 : 0.5);
+        a.premio = a.carga >= CARGA_2 ? 2 : 1;
+      }
+      a.drift = 0;
+      a.carga = 0;
+      a.salida = 0.5;
+    }
+    a.derrape = a.drift !== 0 && a.enPiso;
+  }
+
+  // El auto apunta hacia adentro de la curva y la trayectoria gira más lento que la trompa.
+  // Doblar hacia adentro cierra la curva; hacia afuera la abre.
+  moverDerrapando(a, e) {
+    const dt = PASO, adentro = a.volante * a.drift;
+    let vel = Math.hypot(a.vx, a.vz), rumbo = Math.atan2(a.vx, a.vz);
+    rumbo += a.drift * (1.15 + adentro * 0.95) * (a.hielo ? 0.75 : 1) * dt;
+    const angulo = a.drift * (0.8 + adentro * 0.26);
+    a.yaw += difAngulo(rumbo + angulo, a.yaw) * Math.min(1, dt * 7);
+    const max = (a.turbo > 0 ? VEL_TURBO : VEL_MAX * 0.94) * a.habilidad;
+    if (e.freno > 0) vel -= 30 * dt;
+    else if (vel > max) vel -= 9 * dt;
+    else if (e.acel > 0) vel = Math.min(max, vel + 14 * dt);
+    else vel -= 5 * dt;
+    a.vx = Math.sin(rumbo) * vel;
+    a.vz = Math.cos(rumbo) * vel;
+    a.carga += dt * (0.7 + 0.4 * adentro);
+  }
+
   haySuelo(l) {
     if (l.p.tipo === 'hueco') return false;
     if (l.p.tipo !== 'losas') return true;
@@ -159,7 +208,7 @@ export class Carrera {
     const q = this.pista.enPieza(p, a.control === 0 ? 24 : 3, a.jugador ? 0 : (this.rnd() - 0.5) * 6);
     Object.assign(a, {
       x: q.x, y: q.y, z: q.z, yaw: q.yaw, vx: 0, vy: 0, vz: 0, pieza: p.i, enPiso: true,
-      aturdido: 0, turbo: 0, fantasmal: 1.5, volante: 0, reaparecio: true,
+      aturdido: 0, turbo: 0, drift: 0, carga: 0, salida: 0, derrape: false, fantasmal: 1.5, volante: 0, reaparecio: true,
     });
     a.caidas++;
     this.ubicar(a);

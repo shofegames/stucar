@@ -44,6 +44,31 @@ for (const [c, b] of Object.entries(BLOQUES)) {
   console.log(`  ${b.nombre}: ${correr(def, 5, 4, 60)}`);
 }
 
+// Derrape: tiene que cruzarse, conservar velocidad, cerrar más que el giro normal y dar turbo.
+{
+  const plano = { nombre: 'Plano', piezas: [{ tipo: 'recta', largo: 900, ancho: 800, baranda: false, control: true }] };
+  const probar = (derrape, giro) => {
+    const c = new Carrera(plano), a = c.jugador, dar = (seg, e) => { for (let t = 0; t < seg; t += 1 / 120) c.paso({ acel: 1, freno: 0, giro: 0, derrape: false, ...e }); };
+    dar(3 + 4, {});
+    const v0 = Math.hypot(a.vx, a.vz);
+    dar(0.4, { giro: 1, derrape });
+    const r0 = Math.atan2(a.vx, a.vz);
+    dar(0.8, { giro, derrape });
+    const r1 = Math.atan2(a.vx, a.vz), v1 = Math.hypot(a.vx, a.vz), desliz = Math.abs(a.yaw - r1);
+    dar(0.5, { giro, derrape });
+    dar(0.4, {});
+    return { v0, v1, radio: v1 / (Math.abs(r1 - r0) / 0.8), desliz, vSalida: Math.hypot(a.vx, a.vz), premio: a.premio || 0 };
+  };
+  const ver = (n, o) => console.log(`  ${n}: radio ${o.radio.toFixed(0)} m, cruce ${(o.desliz * 57.3).toFixed(0)}°, velocidad ${o.v0.toFixed(0)} → ${o.v1.toFixed(0)} → ${o.vSalida.toFixed(0)}, premio ${o.premio}`);
+  console.log('Derrape');
+  const normal = probar(false, 1), cerrado = probar(true, 1), medio = probar(true, 0), abierto = probar(true, -1);
+  ver('giro normal', normal); ver('cerrando', cerrado); ver('neutro', medio); ver('contravolante', abierto);
+  if (cerrado.desliz < 0.5) fallar('el derrape casi no se cruza');
+  if (!(cerrado.radio < normal.radio && medio.radio > cerrado.radio && abierto.radio > medio.radio)) fallar('el volante no controla el derrape');
+  if (cerrado.v1 < cerrado.v0 * 0.88) fallar('el derrape frena demasiado');
+  if (!cerrado.premio || cerrado.vSalida <= cerrado.v0) fallar('el derrape no da turbo');
+}
+
 const ida = { tema: 2, bloques: 'rizmxd', nombre: 'Ñandú 100%' };
 if (JSON.stringify(deCodigo(aCodigo(ida))) !== JSON.stringify(ida)) fallar('código de pista');
 for (const malo of ['', '9.r.x', '0.r1.x', '0.q.x', '0.r.%', '0.' + 'r'.repeat(41) + '.x', '0.constructor.x']) if (deCodigo(malo)) fallar('aceptó el código ' + malo);

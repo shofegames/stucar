@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { Carrera, PASO } from './carrera.js';
+import { Carrera, PASO, CARGA_1, CARGA_2 } from './carrera.js';
 import { PISTAS, BLOQUES, MAX_BLOQUES, pistaDeBloques, aCodigo, deCodigo } from './pistas.js';
 import { Pista } from './pista.js';
 import { crearMundo, liberar } from './mundo.js';
-import { iniciarSonido, alternarSonido, sonarMotor, sonarGolpe, sonarControl, sonarFinal, nota, mudo } from './sonido.js';
+import { iniciarSonido, alternarSonido, sonarMotor, sonarGolpe, sonarControl, sonarFinal, sonarDerrape, nota, mudo } from './sonido.js';
 
 const $ = (id) => document.getElementById(id);
 const NOMBRES = ['Tuerca', 'Chispa', 'Nafta', 'Bujía', 'Pistón', 'Turbina', 'Rulemán', 'Embrague', 'Volantazo', 'Caño', 'Patín'];
@@ -66,11 +66,11 @@ function moverCoche(g, a, alfa, dt) {
   const sigue = Math.min(1, dt * 12);
   const cab = a.enPiso ? -Math.atan(a.pend) : THREE.MathUtils.clamp(-a.vy * 0.025, -0.35, 0.35);
   u.cabeceo += (cab - u.cabeceo) * sigue;
-  const rol = a.enPiso ? a.volante * vel * -0.0035 : a.volante * -0.12;
+  const rol = a.derrape ? a.drift * -0.13 : a.enPiso ? a.volante * vel * -0.0035 : a.volante * -0.12;
   u.rolido += (rol + (a.aturdido > 0 ? Math.sin(a.aturdido * 40) * 0.12 : 0) - u.rolido) * sigue;
   g.rotation.set(u.cabeceo, yaw, u.rolido);
   u.giro += (vel / 0.34) * dt;
-  u.ruedas.forEach((r, i) => r.rotation.set(u.giro, i < 2 ? a.volante * 0.45 : 0, 0));
+  u.ruedas.forEach((r, i) => r.rotation.set(u.giro, i < 2 ? (a.derrape ? -a.drift * 0.5 : a.volante * 0.45) : 0, 0));
   g.visible = a.fantasmal <= 0 || Math.floor(a.fantasmal * 10) % 2 === 0;
 }
 
@@ -97,6 +97,33 @@ function moverParticulas(dt) {
     particulas.setMatrixAt(i, _m.makeScale(p.vida, p.vida, p.vida).setPosition(p.x, p.y, p.z));
   });
   particulas.instanceMatrix.needsUpdate = true;
+}
+
+// ---------- Huellas de goma ----------
+const N_HUELLAS = 700;
+const huellas = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x14161c, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+const posHuellas = new THREE.BufferAttribute(new Float32Array(N_HUELLAS * 18), 3);
+huellas.geometry.setAttribute('position', posHuellas);
+huellas.frustumCulled = false;
+escena.add(huellas);
+let sigHuella = 0;
+function limpiarHuellas() { posHuellas.array.fill(0); posHuellas.needsUpdate = true; }
+function marcarHuella(a) {
+  if (!a.derrape) { a.huella = null; return; }
+  const sn = Math.sin(a.yaw), cs = Math.cos(a.yaw), y = a.y + 0.03;
+  const p = [-1, 1].map((l) => [-0.13, 0.13].map((b) => {
+    const d = l * 0.8 + b;
+    return [a.x - sn * 0.88 + cs * d, y - a.pend * 0.88, a.z - cs * 0.88 - sn * d];
+  }));
+  if (a.huella) {
+    if (Math.hypot(p[0][0][0] - a.huella[0][0][0], p[0][0][2] - a.huella[0][0][2]) < 0.7) return;
+    p.forEach(([i2, d2], k) => {
+      const [i1, d1] = a.huella[k];
+      posHuellas.array.set([...i1, ...d1, ...d2, ...i1, ...d2, ...i2], (sigHuella++ % N_HUELLAS) * 18);
+    });
+    posHuellas.needsUpdate = true;
+  }
+  a.huella = p;
 }
 
 // ---------- Entrada ----------
@@ -150,6 +177,7 @@ function montar(def, opciones) {
   escena.background = new THREE.Color(def.colores.cielo);
   escena.fog = new THREE.Fog(def.colores.cielo, 130, 420);
   for (const p of datosPart) if (p.vida > 0) p.vida = 0.001;
+  limpiarHuellas();
   juego = { def, carrera, mundo, coches, acum: 0, terminado: false, camYaw: null, cuenta: 4, temblor: 0, ...opciones };
   for (const a of carrera.autos) {
     a.previo = { x: a.x, y: a.y, z: a.z, yaw: a.yaw };
@@ -451,6 +479,10 @@ function simular(dt) {
         if (a === yo && !juego.demo) { sonarGolpe(a.golpe); juego.temblor = Math.min(0.6, a.golpe * 0.03); }
         a.golpe = 0;
       }
+      if (a.premio) {
+        if (a === yo && !juego.demo) { avisar(a.premio === 2 ? '¡Súper drift!' : '¡Drift!', 600); nota(300, 0.35, 'sawtooth', 0.18, 900); }
+        a.premio = 0;
+      }
       if (a.salto) { a.salto = false; if (a === yo && !juego.demo) nota(260, 0.3, 'sine', 0.35, 780); }
     }
     if (juego.modo === 'reloj' && c.t >= 0 && yo.llegada === null && juego.grabado.length < c.t * 20) {
@@ -458,8 +490,15 @@ function simular(dt) {
     }
   }
   for (const a of c.autos) {
-    if (a.enPiso && (a.derrape || a.turbo > 0) && Math.hypot(a.vx, a.vz) > 10 && Math.random() < dt * 40) {
-      chispa(a.x - Math.sin(a.yaw) * 1.2, a.y + 0.25, a.z - Math.cos(a.yaw) * 1.2, a.turbo > 0 ? 0x19e6ff : 0xffffff, 3);
+    marcarHuella(a);
+    if (a.enPiso && (a.derrape || a.turbo > 0) && Math.hypot(a.vx, a.vz) > 8) {
+      // Humo blanco, y chispas que avisan cuánto turbo hay cargado.
+      const nivel = a.derrape ? (a.carga >= CARGA_2 ? 0xff8a1f : a.carga >= CARGA_1 ? 0x19e6ff : 0) : 0x19e6ff;
+      for (const l of [-0.8, 0.8]) {
+        const x = a.x - Math.sin(a.yaw) * 1 + Math.cos(a.yaw) * l, z = a.z - Math.cos(a.yaw) * 1 - Math.sin(a.yaw) * l;
+        if (a.derrape && Math.random() < dt * 35) chispa(x, a.y + 0.25, z, 0xe8edf5, 3);
+        if (nivel && Math.random() < dt * 35) chispa(x, a.y + 0.2, z, nivel, 7);
+      }
     }
   }
   if (juego.demo) {
@@ -514,6 +553,7 @@ function moverCamara(dt) {
   const p = a.coche.position, vel = Math.hypot(a.vx, a.vz);
   // Mira hacia donde se mueve el auto, no solo hacia donde apunta: ayuda al derrapar.
   let yaw = a.coche.rotation.y;
+  if (a.derrape) yaw -= a.drift * 0.42;
   if (juego.camYaw === null) { juego.camYaw = yaw; juego.camY = p.y; }
   let d = (yaw - juego.camYaw) % (Math.PI * 2);
   if (d > Math.PI) d -= Math.PI * 2;
@@ -553,6 +593,7 @@ function dibujar(dt) {
   moverCamara(dt);
   if (!juego.demo && !juego.editor) hud();
   sonarMotor(Math.hypot(c.jugador.vx, c.jugador.vz), teclas.has('ArrowUp') || teclas.has('KeyW') || tactil, enCarrera());
+  sonarDerrape(enCarrera() && c.jugador.derrape, c.jugador.carga);
   render.render(escena, camara);
 }
 
