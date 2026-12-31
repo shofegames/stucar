@@ -1,0 +1,15 @@
+# Copias automaticas de Blender
+*.blend[0-9]*
+
+# Dependencias y secretos
+node_modules/
+.env
+.env.*
+
+# Configuracion local
+.claude/settings.local.json
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
