@@ -529,7 +529,7 @@ function simular(dt) {
   if (juego.editor || juego.demo) {
     juego.carrera.t += dt;
     // En el lobby el auto da saltitos.
-    const a = juego.carrera.jugador, u = (juego.carrera.t * 0.9) % 2;
+    const a = juego.carrera.jugador, u = ((juego.carrera.t + 60) * 0.9) % 2;
     if (juego.demo) {
       const y = u < 0.6 ? 1.1 * Math.sin((u / 0.6) * Math.PI) : 0;
       if (y > 0 && a.y === 0) a.brinco = true;
@@ -584,6 +584,7 @@ function simular(dt) {
   }
   if (juego.campeon && Math.random() < dt * 14) confeti(yo, 6);
   if (c.t > -3) $('intro').hidden = true;
+  $('tactil').hidden = !tactil || juego.terminado || !$('intro').hidden;
   for (const a of c.autos) if (a.cayoFuera) { a.cayoFuera = false; if (a === yo) nota(420, 0.7, 'sine', 0.3, 70); }
   const falta = Math.ceil(-c.t);
   if (c.t < 0 && falta < juego.cuenta) { juego.cuenta = falta; avisar(String(falta)); nota(440, 0.14); }
@@ -632,11 +633,12 @@ function hud() {
 }
 
 const mira = new THREE.Vector3();
+const vertical = matchMedia('(max-width: 700px) and (orientation: portrait)');
 function encuadrar() {
   // Con un panel abierto, corre la vista para que la acción quede en la parte libre.
-  const conPanel = juego.demo || juego.editor || !$('resultado').hidden;
-  if (conPanel && innerWidth > 700) camara.setViewOffset(innerWidth, innerHeight, -Math.min(430, innerWidth) / 2, 0, innerWidth, innerHeight);
-  else if (juego.editor || juego.demo) camara.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.3, innerWidth, innerHeight);
+  const panel = ['menu', 'editor', 'resultado'].map($).find((p) => !p.hidden);
+  if (panel && !vertical.matches) camara.setViewOffset(innerWidth, innerHeight, -panel.offsetWidth / 2, 0, innerWidth, innerHeight);
+  else if (panel) camara.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.3, innerWidth, innerHeight);
   else camara.clearViewOffset();
   camara.updateProjectionMatrix();
 }
@@ -647,7 +649,7 @@ function moverCamara(dt) {
   const a = c.jugador;
   if (juego.demo) {
     // Lobby: el auto de frente, con la cámara meciéndose.
-    const g = a.yaw + 0.55 + Math.sin(c.t * 0.5) * 0.35, cerca = innerWidth > 700 ? 6.4 : 8;
+    const g = a.yaw + 0.55 + Math.sin(c.t * 0.5) * 0.35, cerca = vertical.matches ? 8 : 6.4;
     camara.position.set(a.x + Math.sin(g) * cerca, 2.3, a.z + Math.cos(g) * cerca);
     camara.lookAt(mira.set(a.x, 1.05, a.z));
     camara.fov = 45;
@@ -702,12 +704,24 @@ function moverCamara(dt) {
   camara.position.set(p.x - sn * atras + (Math.random() - 0.5) * t, juego.camY + alto + (Math.random() - 0.5) * t, p.z - cs * atras);
   mira.set(p.x + sn * 5, juego.camY + 1.1, p.z + cs * 5);
   camara.lookAt(mira);
-  const vertical = camara.aspect < 1 ? 14 : 0;
-  const fov = 62 + vertical + Math.min(16, vel * 0.36);
+  const fov = 62 + (camara.aspect < 1 ? 14 : 0) + Math.min(16, vel * 0.36);
   camara.fov += (fov - camara.fov) * Math.min(1, dt * 5);
   encuadrar();
   sol.target.position.set(p.x + sn * 15, p.y, p.z + cs * 15);
   sol.position.copy(sol.target.position).add(mira.set(38, 75, -28));
+}
+
+// Los rivales pegados a la cámara se vuelven transparentes para no tapar la vista.
+function transparentar(g, si) {
+  if (!!g.userData.claro === si) return;
+  g.userData.claro = si;
+  g.traverse((m) => {
+    if (!m.isMesh) return;
+    const u = m.userData;
+    u.normal ??= m.material;
+    if (si && !u.vidrioso) u.vidrioso = Object.assign(u.normal.clone(), { transparent: true, opacity: 0.22, depthWrite: false });
+    m.material = si ? u.vidrioso : u.normal;
+  });
 }
 
 function dibujar(dt) {
@@ -724,6 +738,14 @@ function dibujar(dt) {
   juego.mundo.animar(c.t, dt);
   moverParticulas(dt);
   moverCamara(dt);
+  for (const a of c.autos) {
+    if (a.jugador) continue;
+    const g = a.coche.position, yo = c.jugador.coche.position, extra = a.coche.userData.claro ? 0.5 : 0;
+    const vx = yo.x - camara.position.x, vz = yo.z - camara.position.z, l = Math.hypot(vx, vz) || 1;
+    const costado = Math.abs((g.x - yo.x) * vz - (g.z - yo.z) * vx) / l, atras = ((yo.x - g.x) * vx + (yo.z - g.z) * vz) / l;
+    const tapa = atras > 1.5 - extra && atras < l && costado < 1.6 + extra && Math.abs(g.y - yo.y) < 4;
+    transparentar(a.coche, tapa || g.distanceTo(camara.position) < 7.8 + extra);
+  }
   if (!juego.demo && !juego.editor) hud();
   sonarMotor(Math.hypot(c.jugador.vx, c.jugador.vz), teclas.has('ArrowUp') || teclas.has('KeyW') || tactil, enCarrera());
   sonarDerrape(enCarrera() && c.jugador.derrape, c.jugador.carga);

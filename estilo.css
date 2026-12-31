@@ -10,7 +10,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 button:focus-visible { outline: 3px solid var(--sol); outline-offset: 3px; }
 
 .pantalla {
-  position: fixed; inset: 0 auto 0 0; width: min(430px, 100%); padding: 28px clamp(20px, 5vw, 40px);
+  position: fixed; inset: 0 auto 0 0; width: min(430px, 100%); padding: 28px clamp(20px, 5vw, 40px) 28px max(clamp(20px, 5vw, 40px), env(safe-area-inset-left));
   display: flex; flex-direction: column;  gap: 12px; overflow-y: auto; touch-action: pan-y; color-scheme: dark; scrollbar-width: thin;
   background: var(--tinta);
 }
@@ -26,7 +26,7 @@ button:focus-visible { outline: 3px solid var(--sol); outline-offset: 3px; }
 .grande:active { transform: translateY(4px); box-shadow: 0 2px 0 #b3224c; }
 .chico { align-self: flex-start; padding: 8px 14px; border-radius: 10px; background: #46308f; }
 .chico:hover { background: #5a41ad; }
-#listaPistas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#listaPistas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 #listaPropias { display: grid; gap: 8px; }
 #listaPropias:empty { display: none; }
 .fila { display: flex; gap: 8px; }
@@ -55,11 +55,11 @@ button:focus-visible { outline: 3px solid var(--sol); outline-offset: 3px; }
 #edBloques [aria-pressed='true'] { background: var(--sol); color: var(--tinta); }
 #edNota:empty { display: none; }
 .pantalla #edNota { color: var(--sol); }
-@media (max-width: 700px) { #editor { inset: 38% 0 0; width: 100%; padding: 14px 16px; } }
+@media (max-width: 700px) and (orientation: portrait) { #editor { inset: 38% 0 0; width: 100%; padding: 14px 16px; } }
 .pista { display: flex; justify-content: space-between; padding: 11px 14px; border-radius: 10px; background: #3a2779; border-left: 8px solid var(--c); text-align: left; }
 .pista:hover { background: #4b3499; }
 .pista span { color: #d9cffa; font-variant-numeric: tabular-nums; }
-#listaArenas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#listaArenas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .opciones { display: flex; flex-wrap: wrap; gap: 6px; }
 .opciones button { padding: 5px 11px; border-radius: 99px; background: #46308f; }
 .opciones button:hover { background: #5a41ad; }
@@ -71,14 +71,14 @@ button:focus-visible { outline: 3px solid var(--sol); outline-offset: 3px; }
 #intro p { margin: 4px 0 0; }
 #introMeta { font-size: 1.25rem; font-weight: 900; }
 #introConsejo { color: #d9cffa; }
-#colores { display: flex; gap: 10px; }
+#colores { display: flex; flex-wrap: wrap; gap: 10px; }
 #colores button { width: 40px; height: 40px; border-radius: 50%; }
 #colores button[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--tinta), 0 0 0 6px #fff; }
 .teclas { font-size: .9rem; }
 kbd { font: inherit; color: #fff; padding: 1px 6px; border-radius: 5px; background: #46308f; }
 @media (pointer: coarse) { .teclas { display: none; } }
 
-#resLista { list-style: none; margin: 4px 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: row; gap: 4px 10px; }
+#resLista { list-style: none; margin: 4px 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; gap: 4px 10px; }
 #resLista li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; }
 #resLista b { min-width: 1.4em; text-align: right; }
 #resLista i { width: 14px; height: 14px; border-radius: 4px; }
@@ -87,7 +87,7 @@ kbd { font: inherit; color: #fff; padding: 1px 6px; border-radius: 5px; backgrou
 
 #hud { position: fixed; inset: 0; pointer-events: none; padding: max(14px, env(safe-area-inset-top)) 18px 14px; text-shadow: 0 2px 0 var(--tinta), 0 0 8px rgb(42 26 94 / .7); }
 #hud > div { position: absolute; }
-.izq { left: 18px; top: 12px; }
+.izq { left: max(18px, env(safe-area-inset-left)); top: 12px; }
 #puesto { font-size: 3.2rem; line-height: 1; }
 #puesto.peligro { color: #ff9d8f; }
 #objetivo { margin: 0; }
@@ -95,27 +95,48 @@ kbd { font: inherit; color: #fff; padding: 1px 6px; border-radius: 5px; backgrou
 #tiempo { font-size: 2rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .avance { width: min(240px, 34vw); height: 8px; margin-top: 4px; border-radius: 4px; background: rgb(42 26 94 / .55); overflow: hidden; }
 #barra { height: 100%; background: var(--sol); transform-origin: left; transform: scaleX(0); }
-.der { right: 18px; top: 14px; display: flex; gap: 8px; }
+.der { right: max(18px, env(safe-area-inset-right)); top: 14px; display: flex; gap: 8px; }
 .der button { pointer-events: auto; padding: 7px 12px; border-radius: 9px; background: rgb(42 26 94 / .75); }
-.vel { right: 18px; bottom: 14px; }
+.vel { right: max(18px, env(safe-area-inset-right)); bottom: 14px; }
 #velocidad { font-size: 3rem; line-height: 1; }
-#aviso { position: fixed; left: 0; right: 0; top: 24%; text-align: center; font-size: clamp(3rem, 12vw, 6rem); color: var(--sol); text-shadow: 0 5px 0 var(--tinta); pointer-events: none; }
+#aviso { position: fixed; left: 0; right: 0; top: 24%; text-align: center; font-size: clamp(2.6rem, min(12vw, 18vh), 6rem); color: var(--sol); text-shadow: 0 5px 0 var(--tinta); pointer-events: none; }
 .salta { animation: salta .3s ease-out; }
 @keyframes salta { from { transform: scale(1.7); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .salta { animation: none; } }
 
-#tactil { position: fixed; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); padding: 0 18px; display: flex; justify-content: space-between; pointer-events: none; }
+#tactil { position: fixed; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); padding: 0 max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left)); display: flex; justify-content: space-between; pointer-events: none; }
 #tactil div { display: flex; gap: 12px; align-items: flex-end; }
 #tactil button { pointer-events: auto; touch-action: none; width: 78px; height: 78px; border-radius: 20px; background: rgb(42 26 94 / .6); }
-@media (max-width: 700px) { #menu { inset: 36% 0 0; width: 100%; border-radius: 26px 26px 0 0; } }
+@media (max-width: 700px) and (orientation: portrait) {
+  #menu { inset: 36% 0 0; width: 100%; border-radius: 26px 26px 0 0; }
+  #resultado { inset: auto 0 0; width: 100%; max-height: 76%; padding: 20px; border-radius: 26px 26px 0 0; }
+}
 @media (pointer: coarse) { .vel { bottom: 112px; } }
-@media (max-width: 560px) {
+@media (max-width: 560px) and (orientation: portrait) {
   .centro { top: 74px; }
   .der button { padding: 6px 9px; font-size: .85rem; }
   .izq { max-width: 45vw; }
   #puesto { font-size: 2.4rem; }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait) {
   .centro { top: 78px; }
   #objetivo { max-width: 46vw; }
+}
+/* Celular acostado: todo más compacto. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .pantalla { width: min(400px, 48vw); padding-top: 14px; padding-bottom: 14px; gap: 8px; }
+  .pantalla h1, #resultado h1 { font-size: 2.1rem; }
+  .pantalla h2 { margin-top: 6px; }
+  .grande { padding: 8px 16px; font-size: 1.35rem; }
+  #colores { gap: 9px; }
+  #colores button { width: 32px; height: 32px; }
+  #resLista { gap: 0 8px; font-size: .85rem; }
+  #resLista li { padding: 1px 6px; min-width: 0; }
+  #intro { bottom: 5%; width: min(440px, 80vw); padding: 10px 20px; border-radius: 20px; }
+  #intro h2 { font-size: 1.8rem; }
+  #introMeta { font-size: 1.05rem; }
+  #aviso { top: 20%; }
+  #puesto { font-size: 2.4rem; }
+  #velocidad { font-size: 2.2rem; }
+  #tactil button { width: 72px; height: 72px; }
 }
