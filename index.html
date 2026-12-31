@@ -36,14 +36,37 @@
 <main id="menu" class="pantalla" hidden>
   <h1>Stucar</h1>
   <button id="torneo" class="grande">Jugar torneo</button>
-  <p>12 autos, 3 pistas. Los últimos quedan afuera.</p>
+  <p>12 autos, 3 rondas. Los últimos quedan afuera.</p>
+  <p class="teclas"><kbd>WASD</kbd> o <kbd>flechas</kbd> manejar · <kbd>Espacio</kbd> derrapar · <kbd>R</kbd> reaparecer · <kbd>T</kbd> reiniciar contrarreloj</p>
+  <div id="compartida" hidden>
+    <p>Te compartieron una pista</p>
+    <h2 id="compartidaNombre"></h2>
+    <div class="botones"><button id="compartidaJugar" class="chico fuerte">Jugar</button><button id="compartidaEditar" class="chico">Editar una copia</button></div>
+  </div>
   <h2>Contrarreloj</h2>
   <div id="listaPistas"></div>
+  <h2>Tus pistas</h2>
+  <div id="listaPropias"></div>
+  <button id="nueva" class="chico fuerte">Crear una pista</button>
   <h2>Tu auto</h2>
   <div id="colores"></div>
-  <p class="teclas"><kbd>WASD</kbd> o <kbd>flechas</kbd> manejar · <kbd>Espacio</kbd> derrapar · <kbd>R</kbd> reaparecer · <kbd>T</kbd> reiniciar contrarreloj</p>
   <button id="sonido" class="chico"></button>
 </main>
+
+<section id="editor" class="pantalla" aria-label="Editor de pistas" hidden>
+  <div class="botones">
+    <input id="edNombre" maxlength="24" aria-label="Nombre de la pista" autocomplete="off">
+    <select id="edTema" aria-label="Escenario"></select>
+  </div>
+  <div class="botones"><button id="edProbar" class="chico fuerte">Probar</button><button id="edCompartir" class="chico">Compartir</button><button id="edSalir" class="chico">Guardar y salir</button><button id="edEliminar" class="chico">Eliminar</button></div>
+  <p id="edNota" role="status"></p>
+  <input id="edLink" readonly aria-label="Link de la pista" hidden>
+  <div class="titulo"><h2>Tu pista</h2><span id="edCuenta"></span></div>
+  <div id="edBloques"></div>
+  <div class="botones"><button id="edBorrar" class="chico">Quitar pieza</button><button id="edDeshacer" class="chico">Deshacer</button></div>
+  <h2>Agregar pieza</h2>
+  <div id="edPiezas"></div>
+</section>
 
 <section id="resultado" class="pantalla" hidden>
   <h1 id="resTitulo"></h1>

@@ -10,9 +10,12 @@ button:focus-visible { outline: 3px solid var(--sol); outline-offset: 3px; }
 
 .pantalla {
   position: fixed; inset: 0 auto 0 0; width: min(430px, 100%); padding: 28px clamp(20px, 5vw, 40px);
-  display: flex; flex-direction: column; justify-content: safe center; gap: 12px; overflow-y: auto; touch-action: pan-y;
+  display: flex; flex-direction: column;  gap: 12px; overflow-y: auto; touch-action: pan-y; color-scheme: dark; scrollbar-width: thin;
   background: var(--tinta);
 }
+.pantalla > :first-child { margin-top: auto; }
+.pantalla > :last-child { margin-bottom: auto; }
+.pantalla > * { flex-shrink: 0; }
 .pantalla h1 { margin: 0; font-size: clamp(2.6rem, 9vw, 4.6rem); line-height: 1; color: var(--sol); }
 #resultado h1 { font-size: clamp(2.2rem, 8vw, 3.2rem); }
 .pantalla h2 { margin: 12px 0 0; font-size: 1.25rem; }
@@ -22,14 +25,43 @@ button:focus-visible { outline: 3px solid var(--sol); outline-offset: 3px; }
 .grande:active { transform: translateY(4px); box-shadow: 0 2px 0 #a81f18; }
 .chico { align-self: flex-start; padding: 8px 14px; border-radius: 10px; background: #2b3860; }
 .chico:hover { background: #38487a; }
-#listaPistas { display: grid; gap: 8px; }
+#listaPistas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#listaPropias { display: grid; gap: 8px; }
+#listaPropias:empty { display: none; }
+.fila { display: flex; gap: 8px; }
+.fila .pista { flex: 1; min-width: 0; }
+.fila .chico { align-self: stretch; }
+#listaPistas .pista { flex-direction: column; padding: 8px 12px; }
+.pista b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fuerte { background: var(--sol); color: var(--tinta); }
+.fuerte:hover { background: #ffdf73; }
+.botones { display: flex; flex-wrap: wrap; gap: 8px; }
+#compartida { padding: 14px; border-radius: 14px; background: #304072; display: grid; gap: 8px; }
+#compartida h2 { margin: 0; overflow-wrap: anywhere; }
+
+#editor { gap: 10px; }
+#editor h2 { margin: 6px 0 0; }
+#editor button:disabled { opacity: .4; cursor: default; }
+#editor input, #editor select { font: inherit; color: #fff; background: #243056; border: 2px solid #38487a; border-radius: 10px; padding: 8px 10px; min-width: 0; }
+#edNombre { flex: 1 1 150px; user-select: text; -webkit-user-select: text; }
+#edLink { width: 100%; user-select: text; -webkit-user-select: text; }
+.titulo { display: flex; justify-content: space-between; align-items: baseline; color: #c9d3ec; }
+.titulo h2 { color: #fff; }
+#edBloques, #edPiezas { display: flex; flex-wrap: wrap; gap: 6px; }
+#edBloques { max-height: 124px; overflow-y: auto; }
+#edBloques button, #edPiezas button { padding: 5px 10px; border-radius: 8px; background: #2b3860; font-size: .92rem; }
+#edPiezas button:hover, #edBloques button:hover { background: #38487a; }
+#edBloques [aria-pressed='true'] { background: var(--sol); color: var(--tinta); }
+#edNota:empty { display: none; }
+.pantalla #edNota { color: var(--sol); }
+@media (max-width: 700px) { #editor { inset: 38% 0 0; width: 100%; padding: 14px 16px; } }
 .pista { display: flex; justify-content: space-between; padding: 11px 14px; border-radius: 10px; background: #243056; border-left: 8px solid var(--c); text-align: left; }
 .pista:hover { background: #304072; }
 .pista span { color: #c9d3ec; font-variant-numeric: tabular-nums; }
 #colores { display: flex; gap: 10px; }
 #colores button { width: 40px; height: 40px; border-radius: 50%; }
 #colores button[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--tinta), 0 0 0 6px #fff; }
-.teclas { font-size: .9rem; margin-top: 8px !important; }
+.teclas { font-size: .9rem; }
 kbd { font: inherit; color: #fff; padding: 1px 6px; border-radius: 5px; background: #2b3860; }
 @media (pointer: coarse) { .teclas { display: none; } }
 
@@ -68,4 +100,8 @@ kbd { font: inherit; color: #fff; padding: 1px 6px; border-radius: 5px; backgrou
   .der button { padding: 6px 9px; font-size: .85rem; }
   .izq { max-width: 45vw; }
   #puesto { font-size: 2.4rem; }
+}
+@media (max-width: 760px) {
+  .centro { top: 78px; }
+  #objetivo { max-width: 46vw; }
 }

@@ -1,5 +1,5 @@
 // Física de los autos, rivales y reglas de una carrera. Sin gráficos.
-import { Pista, RADIO_AUTO, azar, chocarObstaculo, difAngulo, mazoAngulo } from './pista.js';
+import { Pista, RADIO_AUTO, azar, chocarObstaculo, difAngulo, mazoAngulo, indiceLosa, losaCaida, LOSA_VUELVE } from './pista.js';
 
 export const PASO = 1 / 120;
 const GRAVEDAD = 30, VEL_MAX = 33, VEL_TURBO = 45;
@@ -22,6 +22,7 @@ export class Carrera {
     this.t = -3;
     this.autos = [];
     this.llegados = [];
+    this.losas = new Map(this.pista.piezas.filter((p) => p.tipo === 'losas').map((p) => [p.i, []]));
     const total = rivales + 1;
     const lugarJugador = Math.min(total - 1, 7);
     for (let i = 0, r = 0; i < total; i++) {
@@ -82,7 +83,7 @@ export class Carrera {
         else if (a.llegada === null) vf = Math.max(-11, vf - 20 * dt);
       }
       if (!e.acel && !e.freno) vf -= vf * 0.7 * dt;
-      const agarre = a.aturdido > 0 ? 1 : a.derrape ? 2 : 8;
+      const agarre = a.aturdido > 0 ? 1 : a.hielo ? (a.derrape ? 0.8 : 1.9) : a.derrape ? 2 : 8;
       vl *= Math.exp(-agarre * dt);
       a.vx = sn * vf + cs * vl;
       a.vz = cs * vf - sn * vl;
@@ -103,7 +104,7 @@ export class Carrera {
     if (l) {
       a.avance = l.p.inicio + l.s;
       a.dLat = l.d;
-      if (l.p.tipo !== 'hueco') {
+      if (this.haySuelo(l)) {
         const sn = Math.sin(l.yaw), cs = Math.cos(l.yaw);
         const lim = l.p.ancho / 2 - RADIO_AUTO;
         if (l.p.baranda && Math.abs(l.d) > lim && a.y > l.y - 1.2 && a.y < l.y + 1.6) {
@@ -119,13 +120,17 @@ export class Carrera {
         }
         const vPiso = (a.vx * sn + a.vz * cs) * l.pend;
         const h = a.y - l.y;
-        if (h > -1.2 && (h <= 0.01 || (antes && h < 0.15 && a.vy - vPiso < 1.5))) {
+        const despega = a.vy - vPiso >= 1.5;
+        if (despega && h < 0 && h > -1.2) a.y = l.y; // un golpe o trampolín lo levanta
+        if (h > -1.2 && !despega && (h <= 0.01 || (antes && h < 0.15))) {
           if (!antes && vPiso - a.vy > 9) a.golpe = Math.max(a.golpe, 5);
           a.y = l.y;
           a.vy = vPiso;
           a.enPiso = true;
           a.pend = l.pend;
           a.pieza = l.p.i;
+          a.hielo = !!l.p.hielo;
+          this.pisar(l);
           if (l.p.control && l.p.i > a.control) { a.control = l.p.i; a.nuevoControl = true; }
           if (a.avance >= this.pista.meta && a.llegada === null) {
             a.llegada = this.t;
@@ -135,6 +140,18 @@ export class Carrera {
       }
     }
     if (a.y < this.pista.piezas[a.pieza].minY - 9) this.reaparecer(a);
+  }
+
+  haySuelo(l) {
+    if (l.p.tipo === 'hueco') return false;
+    if (l.p.tipo !== 'losas') return true;
+    return !losaCaida(this.losas.get(l.p.i)[indiceLosa(l.p, l.s, l.d)], this.t);
+  }
+
+  pisar(l) {
+    if (l.p.tipo !== 'losas') return;
+    const losas = this.losas.get(l.p.i), k = indiceLosa(l.p, l.s, l.d);
+    if (losas[k] === undefined || this.t - losas[k] >= LOSA_VUELVE) losas[k] = this.t;
   }
 
   reaparecer(a) {
@@ -176,7 +193,8 @@ export class Carrera {
     for (const o of this.obstaculos) {
       const falta = o.sg - a.avance;
       if (falta < -1 || falta > 32) continue;
-      if (o.tipo === 'bocha' && Math.abs(carril - o.d) < o.radio + 1.8) {
+      if (o.tipo === 'bocha') {
+        if (Math.abs(carril - o.d) >= o.radio + 1.8) continue;
         const lado = o.d > 1 ? -1 : o.d < -1 ? 1 : a.lado;
         carril = o.d + lado * (o.radio + 2.4);
       } else if (o.tipo === 'mazo') {
@@ -184,6 +202,7 @@ export class Carrera {
         const lat = Math.sin(mazoAngulo(o, this.t + falta / Math.max(vel, 12)));
         carril = -Math.sign(lat) * 3.8;
       } else if (o.tipo === 'empujador') carril = -o.lado * (o.ancho / 2 - 1.9);
+      else if (o.tipo === 'viento') carril = o.lado * 3;
       else if (o.tipo === 'aspa') carril = a.lado * (o.ancho / 2 - 1.5);
       else if (o.tipo === 'puertas') {
         const abierta = o.puertas.filter((q) => q.rota || (a.sabePuertas && q.floja));

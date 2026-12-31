@@ -104,6 +104,16 @@ export class Pista {
     return null;
   }
 
+  // Busca tramos que se crucen a una altura parecida. Devuelve la distancia, o null.
+  cruce() {
+    const m = [];
+    for (let s = 0; s < this.largo; s += 5) m.push(this.punto(s));
+    for (let i = 0; i < m.length; i++) for (let j = i + 10; j < m.length; j++) {
+      if (Math.abs(m[i].y - m[j].y) < 9 && Math.hypot(m[i].x - m[j].x, m[i].z - m[j].z) < 18) return j * 5;
+    }
+    return null;
+  }
+
   largada(n) {
     const s = 24 - Math.floor(n / 3) * 5.5;
     return this.punto(s, ((n % 3) - 1) * 3.6);
@@ -174,6 +184,17 @@ function caja(a, x, z, yaw, medioD, medioS, resolver) {
   return true;
 }
 
+// Losas: se caen un rato después de pisarlas y vuelven más tarde.
+export const LOSA = 3, LOSA_AGUANTA = 0.5, LOSA_VUELVE = 4;
+export const indiceLosa = (p, s, d) => {
+  const cols = Math.round(p.ancho / LOSA), filas = Math.round(p.largo / LOSA);
+  const c = Math.max(0, Math.min(cols - 1, Math.floor((d + p.ancho / 2) / LOSA)));
+  return Math.max(0, Math.min(filas - 1, Math.floor(s / LOSA))) * cols + c;
+};
+export const losaCaida = (t0, t) => t0 !== undefined && t - t0 > LOSA_AGUANTA && t - t0 < LOSA_VUELVE;
+
+export const vientoSopla = (o, t) => Math.max(0, Math.sin(o.vel * t + o.fase)) ** 0.5;
+
 export function chocarObstaculo(a, o, t) {
   const dx = a.x - o.x, dz = a.z - o.z;
   if (dx * dx + dz * dz > 400) return;
@@ -234,6 +255,20 @@ export function chocarObstaculo(a, o, t) {
           a.golpe = Math.max(a.golpe, 8);
         } else golpear(a, nx, nz, h, 0, 4, 0.25, 0);
       });
+    }
+  } else if (o.tipo === 'viento') {
+    const sn = Math.sin(o.yaw), cs = Math.cos(o.yaw);
+    if (alto < 4 && Math.abs(dx * sn + dz * cs) < 5) {
+      const f = -o.lado * o.fuerza * vientoSopla(o, t) / 120;
+      a.vx += cs * f;
+      a.vz -= sn * f;
+    }
+  } else if (o.tipo === 'trampolin') {
+    const sn = Math.sin(o.yaw), cs = Math.cos(o.yaw);
+    if (alto < 0.3 && Math.abs(dx * sn + dz * cs) < 1.8 && Math.abs(dx * cs - dz * sn) < o.ancho / 2) {
+      a.vy = 15;
+      a.salto = true;
+      o.toque = t;
     }
   } else if (o.tipo === 'turbo') {
     if (alto > 0.6) return;

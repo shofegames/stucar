@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Carrera, PASO } from './carrera.js';
-import { PISTAS } from './pistas.js';
+import { PISTAS, BLOQUES, MAX_BLOQUES, pistaDeBloques, aCodigo, deCodigo } from './pistas.js';
+import { Pista } from './pista.js';
 import { crearMundo, liberar } from './mundo.js';
 import { iniciarSonido, alternarSonido, sonarMotor, sonarGolpe, sonarControl, sonarFinal, nota, mudo } from './sonido.js';
 
@@ -103,14 +104,15 @@ const teclas = new Set();
 const toque = { izq: false, der: false, freno: false, derrape: false };
 const USADAS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   if (USADAS.includes(e.code) && !(e.target.closest && e.target.closest('button') && !enCarrera())) e.preventDefault();
   if (e.repeat) return;
   teclas.add(e.code);
   if (e.code === 'KeyM') { alternarSonido(); textoSonido(); }
   if (!juego) return;
   if (e.code === 'KeyR' && enCarrera()) reaparecer();
-  if (e.code === 'KeyT' && juego.modo === 'reloj') empezarReloj(juego.iPista);
-  if (e.code === 'Escape') irAlMenu();
+  if (e.code === 'KeyT' && juego.modo === 'reloj') juego.repetir();
+  if (e.code === 'Escape') salir();
 });
 addEventListener('keyup', (e) => teclas.delete(e.code));
 addEventListener('blur', () => teclas.clear());
@@ -134,22 +136,21 @@ function leerEntrada() {
 // ---------- Partida ----------
 let juego = null;
 let colorJugador = leer('color', COLORES[0]);
-const enCarrera = () => juego && !juego.demo && !juego.terminado;
+const enCarrera = () => juego && !juego.demo && !juego.editor && !juego.terminado;
 
-function montar(iPista, opciones) {
+function montar(def, opciones) {
   if (juego) {
     escena.remove(juego.mundo.grupo, juego.coches);
     liberar(juego.mundo.grupo);
   }
-  const def = PISTAS[iPista];
   const carrera = new Carrera(def, opciones);
-  const mundo = crearMundo(carrera);
+  const mundo = crearMundo(carrera, { simple: !!opciones.editor });
   const coches = new THREE.Group();
   escena.add(mundo.grupo, coches);
   escena.background = new THREE.Color(def.colores.cielo);
   escena.fog = new THREE.Fog(def.colores.cielo, 130, 420);
   for (const p of datosPart) if (p.vida > 0) p.vida = 0.001;
-  juego = { iPista, carrera, mundo, coches, acum: 0, terminado: false, camYaw: null, cuenta: 4, temblor: 0, ...opciones };
+  juego = { def, carrera, mundo, coches, acum: 0, terminado: false, camYaw: null, cuenta: 4, temblor: 0, ...opciones };
   for (const a of carrera.autos) {
     a.previo = { x: a.x, y: a.y, z: a.z, yaw: a.yaw };
     a.corredor = a.jugador ? { nombre: 'Vos', color: colorJugador } : (opciones.corredores?.[a.id - 1] ?? { nombre: NOMBRES[a.id - 1], color: COLORES_RIVAL[a.id - 1] });
@@ -157,8 +158,8 @@ function montar(iPista, opciones) {
     coches.add(a.coche);
   }
   mostrar(null);
-  $('hud').hidden = !!opciones.demo;
-  $('tactil').hidden = !!opciones.demo || !tactil;
+  $('hud').hidden = !!(opciones.demo || opciones.editor);
+  $('tactil').hidden = !!(opciones.demo || opciones.editor) || !tactil;
   $('aviso').textContent = '';
   return juego;
 }
@@ -171,20 +172,22 @@ function reaparecer() {
 let torneo = null;
 function empezarTorneo() {
   iniciarSonido();
-  torneo = { ronda: 0, corredores: NOMBRES.map((nombre, i) => ({ nombre, color: COLORES_RIVAL[i] })) };
+  // Una pista al azar de cada dificultad, de la más fácil a la más difícil.
+  const alAzar = (l) => l[Math.floor(Math.random() * l.length)];
+  torneo = { ronda: 0, pistas: CUPOS.map((_, n) => alAzar(PISTAS.filter((p) => p.nivel === n))), corredores: NOMBRES.map((nombre, i) => ({ nombre, color: COLORES_RIVAL[i] })) };
   empezarRonda();
 }
 function empezarRonda() {
-  montar(torneo.ronda, { modo: 'torneo', rivales: torneo.corredores.length, corredores: torneo.corredores, semilla: 1 + Math.floor(Math.random() * 1e6) });
+  montar(torneo.pistas[torneo.ronda], { modo: 'torneo', rivales: torneo.corredores.length, corredores: torneo.corredores, semilla: 1 + Math.floor(Math.random() * 1e6) });
   const n = CUPOS[torneo.ronda];
-  $('objetivo').textContent = n === 1 ? 'Final: gana uno solo' : `Ronda ${torneo.ronda + 1}: pasan ${n}`;
+  $('objetivo').textContent = `${juego.def.nombre} · ${n === 1 ? 'Final: gana uno solo' : `Ronda ${torneo.ronda + 1}: pasan ${n}`}`;
 }
-function empezarReloj(i) {
+function empezarReloj(def, clave, desdeEditor = false) {
   iniciarSonido();
   torneo = null;
-  montar(i, { modo: 'reloj', rivales: 0, semilla: 1 });
-  const marca = leer('marca' + i, null);
-  $('objetivo').textContent = marca ? `Mejor: ${formato(marca.tiempo)}` : 'Marcá tu primer tiempo';
+  montar(def, { modo: 'reloj', rivales: 0, semilla: 1, clave, desdeEditor, repetir: () => empezarReloj(def, clave, desdeEditor) });
+  const marca = leer(clave, null);
+  $('objetivo').textContent = `${def.nombre} · ${marca ? `Mejor: ${formato(marca.tiempo)}` : 'Marcá tu primer tiempo'}`;
   juego.grabado = [];
   if (marca) {
     juego.fantasma = { datos: marca.recorrido, coche: crearCoche(colorJugador, true) };
@@ -200,13 +203,13 @@ function terminar(paso) {
   sonarFinal(paso);
   let titulo, texto, boton, accion, lista = [];
   if (juego.modo === 'reloj') {
-    const k = 'marca' + juego.iPista, i = juego.iPista, antes = leer(k, null);
+    const k = juego.clave, antes = leer(k, null);
     const record = !antes || a.llegada < antes.tiempo;
     if (record) guardar(k, { tiempo: a.llegada, recorrido: juego.grabado });
     titulo = record ? '¡Récord!' : formato(a.llegada);
     texto = record ? `${formato(a.llegada)}${antes ? ` · ${(antes.tiempo - a.llegada).toFixed(2)} s menos que antes` : ''}` : `Te faltaron ${(a.llegada - antes.tiempo).toFixed(2)} s para tu récord`;
     boton = 'Otra vez';
-    accion = () => empezarReloj(i);
+    accion = juego.repetir;
   } else {
     const cupo = CUPOS[torneo.ronda], orden = c.posiciones();
     const puesto = orden.indexOf(a) + 1;
@@ -245,30 +248,157 @@ function terminar(paso) {
   }));
   $('resSeguir').textContent = boton;
   $('resSeguir').onclick = accion;
+  $('resMenu').textContent = juego.desdeEditor ? 'Volver al editor' : 'Volver al menú';
   const deEsta = juego;
   setTimeout(() => { if (juego === deEsta) { mostrar('resultado'); $('resSeguir').focus(); } }, 900);
 }
 
 // ---------- Pantallas ----------
 function mostrar(id) {
-  for (const p of ['menu', 'resultado']) $(p).hidden = p !== id;
+  for (const p of ['menu', 'resultado', 'editor']) $(p).hidden = p !== id;
 }
 const textoSonido = () => { $('sonido').textContent = mudo ? 'Sonido: no' : 'Sonido: sí'; };
+function salir() {
+  if (juego?.desdeEditor) abrirEditor(borrador);
+  else if (juego?.editor) cerrarEditor();
+  else irAlMenu();
+}
+const crear = (tag, props = {}, ...hijos) => { const e = Object.assign(document.createElement(tag), props); e.append(...hijos); return e; };
+const clavePropia = (p) => 'marca-' + p.bloques;
+function filaPista(def, clave, alEditar) {
+  const marca = leer(clave, null);
+  const b = crear('button', { className: 'pista', onclick: () => empezarReloj(def, clave) }, crear('b', { textContent: def.nombre }), crear('span', { textContent: marca ? formato(marca.tiempo) : 'sin tiempo' }));
+  b.style.setProperty('--c', '#' + def.colores.borde.toString(16).padStart(6, '0'));
+  return alEditar ? crear('div', { className: 'fila' }, b, crear('button', { className: 'chico', textContent: 'Editar', onclick: alEditar })) : b;
+}
 function irAlMenu() {
   torneo = null;
-  montar(0, { demo: true, rivales: 9, semilla: 1 + Math.floor(Math.random() * 1e6) });
-  juego.carrera.jugador.coche.visible = false;
-  $('listaPistas').replaceChildren(...PISTAS.map((p, i) => {
-    const b = document.createElement('button'), marca = leer('marca' + i, null), t = document.createElement('span');
-    b.className = 'pista';
-    b.style.setProperty('--c', '#' + p.colores.borde.toString(16).padStart(6, '0'));
-    t.textContent = marca ? formato(marca.tiempo) : 'sin tiempo';
-    b.append(p.nombre, t);
-    b.onclick = () => empezarReloj(i);
-    return b;
-  }));
+  montar(PISTAS[Math.floor(Math.random() * PISTAS.length)], { demo: true, rivales: 9, semilla: 1 + Math.floor(Math.random() * 1e6) });
+  $('listaPistas').replaceChildren(...PISTAS.map((p, i) => filaPista(p, 'marca' + i)));
+  $('listaPropias').replaceChildren(...leer('propias', []).map((p) => filaPista(pistaDeBloques(p), clavePropia(p), () => abrirEditor(p))));
+  const ajena = deCodigo(new URLSearchParams(location.hash.slice(1)).get('pista'));
+  $('compartida').hidden = !ajena;
+  if (ajena) {
+    $('compartidaNombre').textContent = ajena.nombre;
+    $('compartidaJugar').onclick = () => empezarReloj(pistaDeBloques(ajena), clavePropia(ajena));
+    $('compartidaEditar').onclick = () => abrirEditor({ ...ajena });
+  }
   mostrar('menu');
 }
+addEventListener('hashchange', irAlMenu);
+
+// ---------- Editor ----------
+let borrador = null, elegido = -1, pasado = [];
+const vista = { giro: 0.7, dist: 75 };
+function abrirEditor(p) {
+  if (borrador !== p) pasado = [];
+  borrador = p;
+  elegido = p.bloques.length - 1;
+  $('edNombre').value = p.nombre;
+  $('edTema').value = p.tema;
+  $('edLink').hidden = true;
+  $('edEliminar').hidden = !p.id;
+  $('edEliminar').textContent = 'Eliminar';
+  $('edNota').textContent = p.bloques ? '' : 'Tocá una pieza para sumarla a la pista.';
+  dibujarEditor();
+}
+function dibujarEditor() {
+  montar(pistaDeBloques(borrador), { editor: true, rivales: 0, semilla: 1 });
+  mostrar('editor');
+  const chips = [...borrador.bloques].map((c, i) => {
+    const b = crear('button', { textContent: BLOQUES[c].nombre, onclick: () => { elegido = i; dibujarEditor(); } });
+    b.setAttribute('aria-pressed', i === elegido);
+    return b;
+  });
+  const largada = crear('button', { textContent: 'Largada', onclick: () => { elegido = -1; dibujarEditor(); } });
+  largada.setAttribute('aria-pressed', elegido === -1);
+  $('edBloques').replaceChildren(largada, ...chips);
+  $('edBloques').querySelector('[aria-pressed=true]').scrollIntoView({ block: 'nearest' });
+  $('edBorrar').disabled = elegido < 0;
+  $('edDeshacer').disabled = !pasado.length;
+  $('edProbar').disabled = !borrador.bloques;
+  $('edCuenta').textContent = `${borrador.bloques.length} de ${MAX_BLOQUES} piezas · ${Math.round(juego.carrera.pista.largo)} m`;
+}
+function cambiarBloques(nuevo, sel) {
+  if (nuevo.length > MAX_BLOQUES) { $('edNota').textContent = `Llegaste al máximo de ${MAX_BLOQUES} piezas.`; return; }
+  const p = new Pista(pistaDeBloques({ ...borrador, bloques: nuevo }));
+  let nota = '';
+  if (p.cruce() !== null) nota = 'Ahí la pista choca con otra parte. Probá con una subida o girando para el otro lado.';
+  else if (p.piezas.some((q) => q.minY < -22)) nota = 'Muy abajo: tocaría el agua. Sumá una subida antes.';
+  $('edNota').textContent = nota;
+  // Se puede sacar una pieza aunque quede un cruce, pero no agregar una que lo provoque.
+  if (nota && nuevo.length > borrador.bloques.length) return;
+  pasado.push([borrador.bloques, elegido]);
+  borrador.bloques = nuevo;
+  elegido = sel;
+  $('edLink').hidden = true;
+  dibujarEditor();
+}
+function guardarPropia() {
+  if (!borrador.bloques) return;
+  const lista = leer('propias', []);
+  borrador.id ??= Date.now();
+  const i = lista.findIndex((p) => p.id === borrador.id), copia = { ...borrador };
+  if (i >= 0) lista[i] = copia; else lista.push(copia);
+  guardar('propias', lista);
+}
+function cerrarEditor() { guardarPropia(); borrador = null; irAlMenu(); }
+
+for (const [c, b] of Object.entries(BLOQUES)) {
+  $('edPiezas').append(crear('button', { textContent: b.nombre, onclick: () => {
+    const v = borrador.bloques, i = elegido + 1;
+    cambiarBloques(v.slice(0, i) + c + v.slice(i), i);
+  } }));
+}
+PISTAS.forEach((p, i) => $('edTema').append(crear('option', { value: i, textContent: p.nombre })));
+$('nueva').onclick = () => { iniciarSonido(); abrirEditor({ tema: 0, bloques: '', nombre: 'Mi pista' }); };
+$('edNombre').oninput = () => { borrador.nombre = $('edNombre').value.trim() || 'Sin nombre'; $('edLink').hidden = true; };
+$('edTema').onchange = () => { borrador.tema = +$('edTema').value; $('edLink').hidden = true; dibujarEditor(); };
+$('edBorrar').onclick = () => cambiarBloques(borrador.bloques.slice(0, elegido) + borrador.bloques.slice(elegido + 1), Math.max(elegido - 1, borrador.bloques.length > 1 ? 0 : -1));
+$('edDeshacer').onclick = () => { [borrador.bloques, elegido] = pasado.pop(); $('edNota').textContent = ''; dibujarEditor(); };
+$('edProbar').onclick = () => { guardarPropia(); empezarReloj(pistaDeBloques(borrador), clavePropia(borrador), true); };
+$('edSalir').onclick = cerrarEditor;
+$('edEliminar').onclick = () => {
+  if ($('edEliminar').textContent !== '¿Seguro?') { $('edEliminar').textContent = '¿Seguro?'; return; }
+  guardar('propias', leer('propias', []).filter((p) => p.id !== borrador.id));
+  borrador = null;
+  irAlMenu();
+};
+$('edCompartir').onclick = async () => {
+  guardarPropia();
+  const url = `${location.origin}${location.pathname}#${new URLSearchParams({ pista: aCodigo(borrador) })}`;
+  $('edLink').value = url;
+  $('edLink').hidden = false;
+  $('edLink').select();
+  try { await navigator.clipboard.writeText(url); $('edNota').textContent = 'Link copiado. Quien lo abra puede jugar tu pista.'; }
+  catch { $('edNota').textContent = 'Copiá este link para compartir tu pista.'; }
+};
+let arrastre = null;
+$('lienzo').addEventListener('pointerdown', (e) => { if (juego?.editor) { arrastre = e.clientX; $('lienzo').setPointerCapture(e.pointerId); } });
+$('lienzo').addEventListener('pointermove', (e) => { if (arrastre !== null) { vista.giro -= (e.clientX - arrastre) * 0.008; arrastre = e.clientX; } });
+for (const ev of ['pointerup', 'pointercancel']) $('lienzo').addEventListener(ev, () => { arrastre = null; });
+$('lienzo').addEventListener('wheel', (e) => { if (juego?.editor) vista.dist = Math.max(30, Math.min(260, vista.dist * (1 + e.deltaY * 0.001))); }, { passive: true });
+
+const marcador = new THREE.Mesh(new THREE.ConeGeometry(1.8, 4, 4), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
+marcador.rotation.x = Math.PI;
+marcador.visible = false;
+escena.add(marcador);
+const foco = new THREE.Vector3();
+function camaraEditor(dt) {
+  const { pista } = juego.carrera, propias = pista.piezas.filter((p) => p.bloque === elegido);
+  const ini = propias[0].inicio, fin = propias.at(-1).inicio + propias.at(-1).largo;
+  const q = pista.punto((ini + fin) / 2);
+  mira.set(q.x, q.y, q.z);
+  if (!vista.lista) { foco.copy(mira); vista.lista = true; }
+  foco.lerp(mira, Math.min(1, dt * 6));
+  marcador.position.set(q.x, q.y + 12 + Math.sin(juego.carrera.t * 4), q.z);
+  camara.position.set(foco.x + Math.sin(vista.giro) * vista.dist * 0.7, foco.y + vista.dist * 0.7, foco.z + Math.cos(vista.giro) * vista.dist * 0.7);
+  camara.lookAt(foco);
+  camara.fov = 55;
+  sol.target.position.copy(foco);
+  sol.position.copy(foco).add(mira.set(38, 75, -28));
+}
+
 COLORES.forEach((c, i) => {
   const b = document.createElement('button');
   b.style.background = '#' + c.toString(16).padStart(6, '0');
@@ -282,8 +412,8 @@ COLORES.forEach((c, i) => {
   $('colores').append(b);
 });
 $('torneo').onclick = empezarTorneo;
-$('resMenu').onclick = irAlMenu;
-$('salir').onclick = irAlMenu;
+$('resMenu').onclick = salir;
+$('salir').onclick = () => { salir(); };
 $('volver').onclick = () => { if (enCarrera()) reaparecer(); $('volver').blur(); };
 $('sonido').onclick = () => { iniciarSonido(); alternarSonido(); textoSonido(); };
 textoSonido();
@@ -301,6 +431,7 @@ function avisar(txt, ms = 900) {
 
 // ---------- Bucle ----------
 function simular(dt) {
+  if (juego.editor) { juego.carrera.t += dt; return; }
   const c = juego.carrera, yo = c.jugador;
   juego.acum += dt;
   const entrada = juego.demo ? null : leerEntrada();
@@ -320,6 +451,7 @@ function simular(dt) {
         if (a === yo && !juego.demo) { sonarGolpe(a.golpe); juego.temblor = Math.min(0.6, a.golpe * 0.03); }
         a.golpe = 0;
       }
+      if (a.salto) { a.salto = false; if (a === yo && !juego.demo) nota(260, 0.3, 'sine', 0.35, 780); }
     }
     if (juego.modo === 'reloj' && c.t >= 0 && yo.llegada === null && juego.grabado.length < c.t * 20) {
       juego.grabado.push([yo.x, yo.y, yo.z, yo.yaw].map((v) => Math.round(v * 100) / 100));
@@ -362,7 +494,17 @@ function hud() {
 }
 
 const mira = new THREE.Vector3();
+function encuadrar() {
+  // Con un panel abierto, corre la vista para que la acción quede en la parte libre.
+  const conPanel = juego.demo || juego.editor || !$('resultado').hidden;
+  if (conPanel && innerWidth > 700) camara.setViewOffset(innerWidth, innerHeight, -Math.min(430, innerWidth) / 2, 0, innerWidth, innerHeight);
+  else if (juego.editor) camara.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.3, innerWidth, innerHeight);
+  else camara.clearViewOffset();
+  camara.updateProjectionMatrix();
+}
 function moverCamara(dt) {
+  marcador.visible = !!juego.editor;
+  if (juego.editor) { camaraEditor(dt); encuadrar(); return; }
   const c = juego.carrera;
   let a = c.jugador;
   if (juego.demo) {
@@ -388,11 +530,7 @@ function moverCamara(dt) {
   const vertical = camara.aspect < 1 ? 14 : 0;
   const fov = 62 + vertical + Math.min(16, vel * 0.36);
   camara.fov += (fov - camara.fov) * Math.min(1, dt * 5);
-  // Con un panel abierto, corre la vista para que el auto quede en la parte libre.
-  const panel = juego.demo || !$('resultado').hidden ? Math.min(430, innerWidth) : 0;
-  if (panel && innerWidth > 700) camara.setViewOffset(innerWidth, innerHeight, -panel / 2, 0, innerWidth, innerHeight);
-  else camara.clearViewOffset();
-  camara.updateProjectionMatrix();
+  encuadrar();
   sol.target.position.set(p.x + sn * 15, p.y, p.z + cs * 15);
   sol.position.copy(sol.target.position).add(mira.set(38, 75, -28));
 }
@@ -401,6 +539,7 @@ function dibujar(dt) {
   const c = juego.carrera, alfa = juego.acum / PASO;
   for (const a of c.autos) moverCoche(a.coche, a, alfa, dt);
   if (juego.demo) c.jugador.coche.visible = false;
+  if (juego.editor) c.jugador.coche.visible = true;
   if (juego.fantasma) {
     const f = juego.fantasma, u = Math.max(0, c.t * 20), i = Math.min(f.datos.length - 1, Math.floor(u)), j = Math.min(f.datos.length - 1, i + 1), k = Math.min(1, u - i);
     const A = f.datos[i], B = f.datos[j];
@@ -412,7 +551,7 @@ function dibujar(dt) {
   juego.mundo.animar(c.t, dt);
   moverParticulas(dt);
   moverCamara(dt);
-  if (!juego.demo) hud();
+  if (!juego.demo && !juego.editor) hud();
   sonarMotor(Math.hypot(c.jugador.vx, c.jugador.vz), teclas.has('ArrowUp') || teclas.has('KeyW') || tactil, enCarrera());
   render.render(escena, camara);
 }

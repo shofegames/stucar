@@ -1,6 +1,6 @@
 // Convierte una pista y sus obstáculos en objetos 3D.
 import * as THREE from 'three';
-import { azar, aspaAngulo, mazoAngulo, empujadorD, EMPUJADOR, MAZO_LARGO, MAZO_ALTO, MAZO_RADIO } from './pista.js';
+import { azar, aspaAngulo, mazoAngulo, empujadorD, EMPUJADOR, MAZO_LARGO, MAZO_ALTO, MAZO_RADIO, LOSA, LOSA_AGUANTA, LOSA_VUELVE, vientoSopla } from './pista.js';
 
 const AGUA_Y = -34;
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.75, ...o });
@@ -20,14 +20,14 @@ const cubo = (sx, sy, sz, material, x, y, z) => malla(new THREE.BoxGeometry(sx, 
 function geometriaPista(pista, col) {
   const pos = [], rgb = [];
   const c = (h) => new THREE.Color(h);
-  const piso = c(col.piso), piso2 = c(col.piso2), borde = c(col.borde), blanco = c(0xffffff);
+  const piso = c(col.piso), piso2 = c(col.piso2), borde = c(col.borde), blanco = c(0xffffff), hielo = c(0x7fe3ff), hielo2 = c(0x9becff);
   const costado = c(col.borde).multiplyScalar(0.55);
   const quad = (a, b, d, e, color) => {
     for (const v of [a, b, d, a, d, e]) { pos.push(v[0], v[1], v[2]); rgb.push(color.r, color.g, color.b); }
   };
   let banda = 0;
   for (const p of pista.piezas) {
-    if (p.tipo === 'hueco') continue;
+    if (p.tipo === 'hueco' || p.tipo === 'losas') continue;
     const n = Math.max(1, Math.round(p.largo / (p.tipo === 'recta' && !p.sube ? 4 : 2)));
     const w = p.ancho / 2;
     const en = (s, d, dy) => { const q = pista.enPieza(p, s, d); return [q.x, q.y + dy, q.z]; };
@@ -36,7 +36,7 @@ function geometriaPista(pista, col) {
       const franja = Math.floor((p.inicio + (a + b) / 2) / 4) % 2;
       const tira = (d0, y0, d1, y1, color) => quad(en(a, d0, y0), en(a, d1, y1), en(b, d1, y1), en(b, d0, y0), color);
       const cb = franja ? borde : blanco;
-      tira(-w + 0.7, 0, w - 0.7, 0, p.tipo === 'salto' ? (i % 2 ? borde : blanco) : franja ? piso : piso2);
+      tira(-w + 0.7, 0, w - 0.7, 0, p.tipo === 'salto' ? (i % 2 ? borde : blanco) : p.hielo ? (franja ? hielo : hielo2) : franja ? piso : piso2);
       tira(-w, 0, -w + 0.7, 0, cb);
       tira(w - 0.7, 0, w, 0, cb);
       tira(-w, 0, -w, -1.2, costado);
@@ -68,7 +68,7 @@ function cuadros() {
   return t;
 }
 
-export function crearMundo(carrera) {
+export function crearMundo(carrera, { simple = false } = {}) {
   const { pista, obstaculos } = carrera;
   const col = pista.def.colores;
   const g = new THREE.Group();
@@ -83,7 +83,7 @@ export function crearMundo(carrera) {
   const mBorde = mat(col.borde), mBlanco = mat(0xffffff), mColumna = mat(col.isla).clone();
   mColumna.color.multiplyScalar(0.7);
   for (const p of pista.piezas) {
-    if (p.tipo === 'hueco' || p.tipo === 'salto') continue;
+    if (p.tipo === 'hueco' || p.tipo === 'salto' || p.tipo === 'losas') continue;
     const c = pista.enPieza(p, p.largo / 2, 0);
     const alto = c.y - 1.2 - AGUA_Y;
     g.add(malla(new THREE.CylinderGeometry(1.3, 2.2, alto, 6), mColumna, c.x, AGUA_Y + alto / 2, c.z));
@@ -109,7 +109,7 @@ export function crearMundo(carrera) {
   const mIsla = mat(col.isla), mRoca = mat(col.isla), mTronco = mat(0x6b4a35), mCopa = mat(col.isla), mNube = mat(0xffffff, { roughness: 1 });
   mRoca.color.multiplyScalar(0.55);
   mCopa.color.multiplyScalar(0.75);
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < (simple ? 0 : 46); i++) {
     const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0), dist = lejos(x, z);
     const r = 7 + rnd() * 13;
     if (dist < r + 9) continue;
@@ -124,7 +124,7 @@ export function crearMundo(carrera) {
     }
   }
   const nubes = new THREE.Group();
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < (simple ? 0 : 26); i++) {
     const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0);
     if (lejos(x, z) < 34) continue;
     const y = 8 + rnd() * 34;
@@ -137,7 +137,27 @@ export function crearMundo(carrera) {
   g.add(nubes);
 
   const animados = obstaculos.map((o) => crearObstaculo(o, g, mBlanco, mBorde));
+  for (const [i, estado] of carrera.losas) animados.push(crearLosas(pista, pista.piezas[i], estado, g, mBlanco, mBorde));
   return { grupo: g, animar: (t, dt) => { for (const f of animados) f(t, dt); } };
+}
+
+function crearLosas(pista, p, estado, grupo, mA, mB) {
+  const cols = Math.round(p.ancho / LOSA), filas = Math.round(p.largo / LOSA), losas = [];
+  for (let f = 0; f < filas; f++) for (let c = 0; c < cols; c++) {
+    const q = pista.enPieza(p, (f + 0.5) * LOSA, -p.ancho / 2 + (c + 0.5) * LOSA);
+    const m = cubo(LOSA - 0.12, 0.8, LOSA - 0.12, (f + c) % 2 ? mA : mB, q.x, q.y - 0.4, q.z);
+    m.rotation.y = q.yaw;
+    m.castShadow = m.receiveShadow = true;
+    grupo.add(m);
+    losas.push([m, q.y - 0.4]);
+  }
+  return (t) => losas.forEach(([m, y], k) => {
+    const u = estado[k] === undefined ? Infinity : t - estado[k];
+    const cae = u - LOSA_AGUANTA;
+    m.visible = u < LOSA_AGUANTA + 1.5 || u >= LOSA_VUELVE;
+    m.position.y = u >= LOSA_VUELVE ? y : cae > 0 ? y - 15 * cae * cae : y - 0.12 + Math.sin(u * 60) * 0.06;
+    m.scale.setScalar(u >= LOSA_VUELVE ? Math.min(1, 0.2 + (u - LOSA_VUELVE) * 4) : 1);
+  });
 }
 
 function arco(q, ancho, mPoste, mViga, alto, grosor = 0.9) {
@@ -234,6 +254,40 @@ function crearObstaculo(o, grupo, mBlanco, mBorde) {
         h.rotation.x = u * 6;
       });
     };
+  }
+  if (o.tipo === 'viento') {
+    const x = o.lado * (o.ancho / 2 + 2.6);
+    base.add(cubo(1.2, 0.5, 4, mMetal, x, -0.6, 0), cubo(0.6, 3, 0.6, mMetal, x, 0.8, 0));
+    const aro = malla(new THREE.TorusGeometry(2, 0.25, 6, 14), mBorde, x, 2.4, 0);
+    aro.rotation.y = Math.PI / 2;
+    const helice = new THREE.Group();
+    helice.position.set(x, 2.4, 0);
+    for (let k = 0; k < 3; k++) {
+      const pala = new THREE.Group();
+      pala.add(cubo(0.15, 1.7, 0.6, mBlanco, 0, 0.9, 0));
+      pala.rotation.x = (k * Math.PI * 2) / 3;
+      helice.add(pala);
+    }
+    base.add(aro, helice);
+    sombras(base);
+    // Rayas de aire: muestran cuándo sopla y hacia dónde.
+    const mAire = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
+    const rayas = Array.from({ length: 9 }, (_, k) => {
+      const m = cubo(2.2, 0.08, 0.08, mAire, 0, 0.5 + (k % 3) * 0.8, (k - 4) * 1.05);
+      base.add(m);
+      return m;
+    });
+    return (t) => {
+      const v = vientoSopla(o, t);
+      helice.rotation.x = t * 5 + v * 3;
+      mAire.opacity = v * 0.75;
+      rayas.forEach((m, k) => { m.position.x = o.lado * (o.ancho / 2 - ((((t * 1.6 + k * 0.37) % 1) + 1) % 1) * o.ancho); });
+    };
+  }
+  if (o.tipo === 'trampolin') {
+    const lona = cubo(o.ancho - 0.6, 0.12, 3.6, mTurbo, 0, 0.06, 0);
+    base.add(lona, cubo(o.ancho, 0.25, 0.4, mAmarillo, 0, 0.05, 2), cubo(o.ancho, 0.25, 0.4, mAmarillo, 0, 0.05, -2));
+    return (t) => { lona.position.y = 0.06 + (o.toque === undefined ? 0 : Math.max(0, 0.5 - (t - o.toque) * 2)); };
   }
   // Turbo: tres flechas en el piso.
   const flechas = [];
